@@ -1,4 +1,4 @@
-from threebody.simulation import Body, build_simulation
+from threebody.simulation import Body, build_simulation, run, sample_times
 
 BODIES = [
     Body(mass=1.0, x=1.0, y=0.0, vx=0.0, vy=0.5),
@@ -32,3 +32,33 @@ def test_stays_in_plane() -> None:
 def test_starts_at_time_zero() -> None:
     sim = build_simulation(BODIES)
     assert sim.t == 0.0
+
+
+def test_sample_times_cover_duration_on_grid() -> None:
+    assert sample_times(1.0, 0.25) == [0.0, 0.25, 0.5, 0.75, 1.0]
+
+
+def test_sample_times_keep_last_sample_despite_rounding() -> None:
+    times = sample_times(0.3, 0.1)
+    assert len(times) == 4
+    assert times[-1] == 3 * 0.1
+
+
+def test_sample_times_stop_before_partial_interval() -> None:
+    assert sample_times(1.1, 0.5) == [0.0, 0.5, 1.0]
+
+
+def test_run_lands_exactly_on_sample_times() -> None:
+    samples = run(BODIES, duration=2.0, sample_interval=0.1)
+    assert [sample.time for sample in samples] == sample_times(2.0, 0.1)
+
+
+def test_run_first_sample_is_initial_state() -> None:
+    first = run(BODIES, duration=1.0, sample_interval=0.5)[0]
+    assert first.positions == [(body.x, body.y) for body in BODIES]
+    assert first.velocities == [(body.vx, body.vy) for body in BODIES]
+
+
+def test_run_moves_the_bodies() -> None:
+    last = run(BODIES, duration=1.0, sample_interval=0.5)[-1]
+    assert last.positions != [(body.x, body.y) for body in BODIES]
