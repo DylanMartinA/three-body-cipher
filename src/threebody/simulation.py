@@ -20,6 +20,7 @@ class Trajectory:
     times: NDArray[np.float64]
     positions: NDArray[np.float64]
     velocities: NDArray[np.float64]
+    energies: NDArray[np.float64]
 
 
 def build_simulation(bodies: list[Body]) -> rebound.Simulation:
@@ -43,9 +44,16 @@ def run(bodies: list[Body], duration: float, sample_interval: float) -> Trajecto
     times = np.empty_like(targets)
     positions = np.empty((len(targets), len(bodies), 2))
     velocities = np.empty_like(positions)
+    energies = np.empty_like(targets)
     for index, target in enumerate(targets):
         sim.integrate(target, exact_finish_time=1)
         times[index] = sim.t
         positions[index] = [(particle.x, particle.y) for particle in sim.particles]
         velocities[index] = [(particle.vx, particle.vy) for particle in sim.particles]
-    return Trajectory(times=times, positions=positions, velocities=velocities)
+        energies[index] = sim.energy()
+    return Trajectory(times=times, positions=positions, velocities=velocities, energies=energies)
+
+
+def relative_energy_error(trajectory: Trajectory) -> NDArray[np.float64]:
+    initial = float(trajectory.energies[0])
+    return np.abs((trajectory.energies - initial) / initial)

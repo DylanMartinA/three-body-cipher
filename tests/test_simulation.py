@@ -1,6 +1,17 @@
-import numpy as np
+import itertools
+import math
 
-from threebody.simulation import Body, build_simulation, run, sample_times
+import numpy as np
+import pytest
+
+from threebody.simulation import (
+    Body,
+    Trajectory,
+    build_simulation,
+    relative_energy_error,
+    run,
+    sample_times,
+)
 
 BODIES = [
     Body(mass=1.0, x=1.0, y=0.0, vx=0.0, vy=0.5),
@@ -71,3 +82,30 @@ def test_run_first_sample_is_initial_state() -> None:
 def test_run_moves_the_bodies() -> None:
     trajectory = run(BODIES, duration=1.0, sample_interval=0.5)
     assert not np.array_equal(trajectory.positions[-1], trajectory.positions[0])
+
+
+def test_initial_energy_matches_kinetic_plus_potential() -> None:
+    kinetic = sum(0.5 * body.mass * (body.vx**2 + body.vy**2) for body in BODIES)
+    potential = -sum(
+        first.mass * second.mass / math.hypot(first.x - second.x, first.y - second.y)
+        for first, second in itertools.combinations(BODIES, 2)
+    )
+    trajectory = run(BODIES, duration=1.0, sample_interval=0.5)
+    assert trajectory.energies[0] == pytest.approx(kinetic + potential, rel=1e-12)
+
+
+def test_relative_energy_error_against_initial_energy() -> None:
+    empty = np.zeros((3, 3, 2))
+    trajectory = Trajectory(
+        times=np.array([0.0, 1.0, 2.0]),
+        positions=empty,
+        velocities=empty,
+        energies=np.array([-2.0, -2.0, -1.9]),
+    )
+    np.testing.assert_allclose(relative_energy_error(trajectory), [0.0, 0.0, 0.05])
+
+
+def test_energy_is_conserved_over_a_run() -> None:
+    trajectory = run(BODIES, duration=100.0, sample_interval=0.1)
+    # measured max about 5e-8, picked up at pericenters of the tight pair (bodies 2 and 3)
+    assert relative_energy_error(trajectory).max() < 1e-6
