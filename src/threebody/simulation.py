@@ -1,7 +1,9 @@
 import math
 from dataclasses import dataclass
 
+import numpy as np
 import rebound
+from numpy.typing import NDArray
 
 
 @dataclass(frozen=True)
@@ -14,10 +16,10 @@ class Body:
 
 
 @dataclass(frozen=True)
-class Sample:
-    time: float
-    positions: list[tuple[float, float]]
-    velocities: list[tuple[float, float]]
+class Trajectory:
+    times: NDArray[np.float64]
+    positions: NDArray[np.float64]
+    velocities: NDArray[np.float64]
 
 
 def build_simulation(bodies: list[Body]) -> rebound.Simulation:
@@ -29,22 +31,21 @@ def build_simulation(bodies: list[Body]) -> rebound.Simulation:
     return sim
 
 
-def sample_times(duration: float, sample_interval: float) -> list[float]:
+def sample_times(duration: float, sample_interval: float) -> NDArray[np.float64]:
     # tolerance so 0.3 / 0.1 = 2.9999999999999996 still counts the sample at 0.3
     steps = math.floor(duration / sample_interval + 1e-9)
-    return [step * sample_interval for step in range(steps + 1)]
+    return np.arange(steps + 1, dtype=np.float64) * sample_interval
 
 
-def run(bodies: list[Body], duration: float, sample_interval: float) -> list[Sample]:
+def run(bodies: list[Body], duration: float, sample_interval: float) -> Trajectory:
     sim = build_simulation(bodies)
-    samples = []
-    for time in sample_times(duration, sample_interval):
-        sim.integrate(time, exact_finish_time=1)
-        samples.append(
-            Sample(
-                time=sim.t,
-                positions=[(particle.x, particle.y) for particle in sim.particles],
-                velocities=[(particle.vx, particle.vy) for particle in sim.particles],
-            )
-        )
-    return samples
+    targets = sample_times(duration, sample_interval)
+    times = np.empty_like(targets)
+    positions = np.empty((len(targets), len(bodies), 2))
+    velocities = np.empty_like(positions)
+    for index, target in enumerate(targets):
+        sim.integrate(target, exact_finish_time=1)
+        times[index] = sim.t
+        positions[index] = [(particle.x, particle.y) for particle in sim.particles]
+        velocities[index] = [(particle.vx, particle.vy) for particle in sim.particles]
+    return Trajectory(times=times, positions=positions, velocities=velocities)
