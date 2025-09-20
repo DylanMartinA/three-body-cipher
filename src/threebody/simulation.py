@@ -1,0 +1,59 @@
+import math
+from dataclasses import dataclass
+
+import numpy as np
+import rebound
+from numpy.typing import NDArray
+
+
+@dataclass(frozen=True)
+class Body:
+    mass: float
+    x: float
+    y: float
+    vx: float
+    vy: float
+
+
+@dataclass(frozen=True)
+class Trajectory:
+    times: NDArray[np.float64]
+    positions: NDArray[np.float64]
+    velocities: NDArray[np.float64]
+    energies: NDArray[np.float64]
+
+
+def build_simulation(bodies: list[Body]) -> rebound.Simulation:
+    sim = rebound.Simulation()
+    sim.G = 1.0
+    sim.integrator = 'ias15'
+    for body in bodies:
+        sim.add(m=body.mass, x=body.x, y=body.y, vx=body.vx, vy=body.vy)
+    return sim
+
+
+def sample_times(duration: float, sample_interval: float) -> NDArray[np.float64]:
+    # tolerance so 0.3 / 0.1 = 2.9999999999999996 still counts the sample at 0.3
+    steps = math.floor(duration / sample_interval + 1e-9)
+    return np.arange(steps + 1, dtype=np.float64) * sample_interval
+
+
+def run(bodies: list[Body], duration: float, sample_interval: float) -> Trajectory:
+    sim = build_simulation(bodies)
+    targets = sample_times(duration, sample_interval)
+    times = np.empty_like(targets)
+    positions = np.empty((len(targets), len(bodies), 2))
+    velocities = np.empty_like(positions)
+    energies = np.empty_like(targets)
+    for index, target in enumerate(targets):
+        sim.integrate(target, exact_finish_time=1)
+        times[index] = sim.t
+        positions[index] = [(particle.x, particle.y) for particle in sim.particles]
+        velocities[index] = [(particle.vx, particle.vy) for particle in sim.particles]
+        energies[index] = sim.energy()
+    return Trajectory(times=times, positions=positions, velocities=velocities, energies=energies)
+
+
+def relative_energy_error(trajectory: Trajectory) -> NDArray[np.float64]:
+    initial = float(trajectory.energies[0])
+    return np.abs((trajectory.energies - initial) / initial)

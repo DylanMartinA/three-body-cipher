@@ -1,0 +1,111 @@
+import itertools
+import math
+
+import numpy as np
+import pytest
+
+from threebody.simulation import (
+    Body,
+    Trajectory,
+    build_simulation,
+    relative_energy_error,
+    run,
+    sample_times,
+)
+
+BODIES = [
+    Body(mass=1.0, x=1.0, y=0.0, vx=0.0, vy=0.5),
+    Body(mass=2.0, x=-0.5, y=0.25, vx=0.1, vy=-0.25),
+    Body(mass=3.0, x=0.0, y=-1.0, vx=-0.2, vy=0.0),
+]
+
+
+def test_uses_unit_g_and_ias15() -> None:
+    sim = build_simulation(BODIES)
+    assert sim.G == 1.0
+    assert sim.integrator == 'ias15'
+
+
+def test_adds_bodies_in_order() -> None:
+    sim = build_simulation(BODIES)
+    assert sim.N == len(BODIES)
+    for body, particle in zip(BODIES, sim.particles, strict=True):
+        assert particle.m == body.mass
+        assert (particle.x, particle.y) == (body.x, body.y)
+        assert (particle.vx, particle.vy) == (body.vx, body.vy)
+
+
+def test_stays_in_plane() -> None:
+    sim = build_simulation(BODIES)
+    for particle in sim.particles:
+        assert particle.z == 0.0
+        assert particle.vz == 0.0
+
+
+def test_starts_at_time_zero() -> None:
+    sim = build_simulation(BODIES)
+    assert sim.t == 0.0
+
+
+def test_sample_times_cover_duration_on_grid() -> None:
+    np.testing.assert_array_equal(sample_times(1.0, 0.25), [0.0, 0.25, 0.5, 0.75, 1.0])
+
+
+def test_sample_times_keep_last_sample_despite_rounding() -> None:
+    times = sample_times(0.3, 0.1)
+    assert len(times) == 4
+    assert times[-1] == 3 * 0.1
+
+
+def test_sample_times_stop_before_partial_interval() -> None:
+    np.testing.assert_array_equal(sample_times(1.1, 0.5), [0.0, 0.5, 1.0])
+
+
+def test_run_returns_arrays_per_sample_body_and_axis() -> None:
+    trajectory = run(BODIES, duration=2.0, sample_interval=0.1)
+    assert trajectory.times.shape == (21,)
+    assert trajectory.positions.shape == (21, 3, 2)
+    assert trajectory.velocities.shape == (21, 3, 2)
+
+
+def test_run_lands_exactly_on_sample_times() -> None:
+    trajectory = run(BODIES, duration=2.0, sample_interval=0.1)
+    np.testing.assert_array_equal(trajectory.times, sample_times(2.0, 0.1))
+
+
+def test_run_first_sample_is_initial_state() -> None:
+    trajectory = run(BODIES, duration=1.0, sample_interval=0.5)
+    np.testing.assert_array_equal(trajectory.positions[0], [(body.x, body.y) for body in BODIES])
+    np.testing.assert_array_equal(trajectory.velocities[0], [(body.vx, body.vy) for body in BODIES])
+
+
+def test_run_moves_the_bodies() -> None:
+    trajectory = run(BODIES, duration=1.0, sample_interval=0.5)
+    assert not np.array_equal(trajectory.positions[-1], trajectory.positions[0])
+
+
+def test_initial_energy_matches_kinetic_plus_potential() -> None:
+    kinetic = sum(0.5 * body.mass * (body.vx**2 + body.vy**2) for body in BODIES)
+    potential = -sum(
+        first.mass * second.mass / math.hypot(first.x - second.x, first.y - second.y)
+        for first, second in itertools.combinations(BODIES, 2)
+    )
+    trajectory = run(BODIES, duration=1.0, sample_interval=0.5)
+    assert trajectory.energies[0] == pytest.approx(kinetic + potential, rel=1e-12)
+
+
+def test_relative_energy_error_against_initial_energy() -> None:
+    empty = np.zeros((3, 3, 2))
+    trajectory = Trajectory(
+        times=np.array([0.0, 1.0, 2.0]),
+        positions=empty,
+        velocities=empty,
+        energies=np.array([-2.0, -2.0, -1.9]),
+    )
+    np.testing.assert_allclose(relative_energy_error(trajectory), [0.0, 0.0, 0.05])
+
+
+def test_energy_is_conserved_over_a_run() -> None:
+    trajectory = run(BODIES, duration=100.0, sample_interval=0.1)
+    # measured max about 5e-8, picked up at pericenters of the tight pair (bodies 2 and 3)
+    assert relative_energy_error(trajectory).max() < 1e-6
