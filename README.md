@@ -1,9 +1,5 @@
 # Three-Body Chaos Encryption
 
-This is a rebuild of a project I worked on between September 2025 and January 2026,
-after I lost access to the original repository. Commit dates follow a reconstructed
-timeline of that work.
-
 A computational physics and cryptography experiment. The plan is to simulate the gravitational
 three-body problem with [REBOUND](https://rebound.readthedocs.io/), turn the chaotic trajectories
 into a deterministic byte stream, use that stream as the keystream for an experimental XOR cipher,
@@ -19,3 +15,18 @@ Requires [uv](https://docs.astral.sh/uv/).
 ## Tests
 
     uv run pytest
+
+## Notebooks
+
+The notebooks in `notebooks/` call into the `threebody` package. `uv sync` installs JupyterLab
+with the dev dependencies, so start it from the project environment:
+
+    uv run jupyter lab
+
+- `presets.ipynb` runs the figure-eight orbit and the Pythagorean problem, with their
+  trajectories and energy error.
+
+Notebooks are committed with outputs cleared, and the tests check this. Clear them before
+committing:
+
+    uv run jupyter nbconvert --clear-output --inplace notebooks/*.ipynb
