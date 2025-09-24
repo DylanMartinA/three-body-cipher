@@ -5,7 +5,7 @@ from matplotlib.figure import Figure
 
 from threebody.plots import plot_energy_error, plot_trajectory
 from threebody.presets import figure_eight, pythagorean
-from threebody.simulation import relative_energy_error, run
+from threebody.simulation import RunConfig, relative_energy_error, run
 
 
 def render_png(figure: Figure) -> bytes:
@@ -16,7 +16,7 @@ def render_png(figure: Figure) -> bytes:
 
 
 def test_plot_trajectory_draws_a_path_per_body() -> None:
-    trajectory = run(figure_eight(), duration=1.0, sample_interval=0.1)
+    trajectory = run(figure_eight(), RunConfig(duration=1.0, sample_interval=0.1))
     figure = plot_trajectory(trajectory)
     (axes,) = figure.axes
     paths = [line for line in axes.get_lines() if str(line.get_label()).startswith('body')]
@@ -26,12 +26,12 @@ def test_plot_trajectory_draws_a_path_per_body() -> None:
 
 
 def test_plot_trajectory_renders_with_agg() -> None:
-    trajectory = run(figure_eight(), duration=1.0, sample_interval=0.1)
+    trajectory = run(figure_eight(), RunConfig(duration=1.0, sample_interval=0.1))
     assert render_png(plot_trajectory(trajectory)).startswith(b'\x89PNG')
 
 
 def test_plot_energy_error_draws_error_against_time_on_a_log_scale() -> None:
-    trajectory = run(pythagorean(), duration=20.0, sample_interval=0.1)
+    trajectory = run(pythagorean(), RunConfig(duration=20.0, sample_interval=0.1))
     figure = plot_energy_error(trajectory)
     (axes,) = figure.axes
     (line,) = axes.get_lines()
@@ -41,5 +41,5 @@ def test_plot_energy_error_draws_error_against_time_on_a_log_scale() -> None:
 
 
 def test_plot_energy_error_renders_with_agg() -> None:
-    trajectory = run(pythagorean(), duration=20.0, sample_interval=0.1)
+    trajectory = run(pythagorean(), RunConfig(duration=20.0, sample_interval=0.1))
     assert render_png(plot_energy_error(trajectory)).startswith(b'\x89PNG')

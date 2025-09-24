@@ -16,6 +16,12 @@ class Body:
 
 
 @dataclass(frozen=True)
+class RunConfig:
+    duration: float
+    sample_interval: float
+
+
+@dataclass(frozen=True)
 class Trajectory:
     times: NDArray[np.float64]
     positions: NDArray[np.float64]
@@ -32,15 +38,15 @@ def build_simulation(bodies: list[Body]) -> rebound.Simulation:
     return sim
 
 
-def sample_times(duration: float, sample_interval: float) -> NDArray[np.float64]:
+def sample_times(config: RunConfig) -> NDArray[np.float64]:
     # tolerance so 0.3 / 0.1 = 2.9999999999999996 still counts the sample at 0.3
-    steps = math.floor(duration / sample_interval + 1e-9)
-    return np.arange(steps + 1, dtype=np.float64) * sample_interval
+    steps = math.floor(config.duration / config.sample_interval + 1e-9)
+    return np.arange(steps + 1, dtype=np.float64) * config.sample_interval
 
 
-def run(bodies: list[Body], duration: float, sample_interval: float) -> Trajectory:
+def run(bodies: list[Body], config: RunConfig) -> Trajectory:
     sim = build_simulation(bodies)
-    targets = sample_times(duration, sample_interval)
+    targets = sample_times(config)
     times = np.empty_like(targets)
     positions = np.empty((len(targets), len(bodies), 2))
     velocities = np.empty_like(positions)

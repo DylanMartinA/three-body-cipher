@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from threebody.presets import FIGURE_EIGHT_PERIOD, figure_eight, pythagorean
-from threebody.simulation import Body, relative_energy_error, run
+from threebody.simulation import Body, RunConfig, relative_energy_error, run
 
 
 @pytest.mark.parametrize('preset', [figure_eight, pythagorean])
@@ -21,9 +21,8 @@ def test_preset_has_center_of_mass_at_rest_at_origin(preset: Callable[[], list[B
 
 
 def test_figure_eight_returns_to_start_after_one_period() -> None:
-    trajectory = run(
-        figure_eight(), duration=FIGURE_EIGHT_PERIOD, sample_interval=FIGURE_EIGHT_PERIOD
-    )
+    one_period = RunConfig(duration=FIGURE_EIGHT_PERIOD, sample_interval=FIGURE_EIGHT_PERIOD)
+    trajectory = run(figure_eight(), one_period)
     assert trajectory.times[-1] == FIGURE_EIGHT_PERIOD
     # measured about 3e-8
     np.testing.assert_allclose(trajectory.positions[-1], trajectory.positions[0], atol=1e-6)
@@ -35,7 +34,7 @@ def test_pythagorean_starts_at_rest() -> None:
 
 
 def test_pythagorean_energy_holds_through_first_close_encounters() -> None:
-    trajectory = run(pythagorean(), duration=20.0, sample_interval=0.01)
+    trajectory = run(pythagorean(), RunConfig(duration=20.0, sample_interval=0.01))
     positions = trajectory.positions
     closest = min(
         np.linalg.norm(positions[:, first] - positions[:, second], axis=1).min()
