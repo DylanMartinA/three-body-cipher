@@ -21,6 +21,8 @@ dev = [
     "ipykernel>=7.4.0",
     "jupyterlab>=4.6.6",
     "mypy>=2.4.1",
+    "nbclient>=0.11.0",
+    "nbformat>=5.11.1",
     "pytest>=9.2.0",
     "ruff>=0.17.5",
 ]
@@ -37,6 +39,8 @@ indent-style = "space"
 
 [tool.mypy]
 strict = true
+# nbformat ships py.typed but leaves read() unannotated
+untyped_calls_exclude = ["nbformat"]
 
 [[tool.mypy.overrides]]
 module = ["rebound", "rebound.*"]

@@ -1989,6 +1989,8 @@ dev = [
     { name = "ipykernel" },
     { name = "jupyterlab" },
     { name = "mypy" },
+    { name = "nbclient" },
+    { name = "nbformat" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -2005,6 +2007,8 @@ dev = [
     { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "jupyterlab", specifier = ">=4.6.6" },
     { name = "mypy", specifier = ">=2.4.1" },
+    { name = "nbclient", specifier = ">=0.11.0" },
+    { name = "nbformat", specifier = ">=5.11.1" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.5" },
 ]
