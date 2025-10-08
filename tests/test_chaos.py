@@ -2,8 +2,10 @@ import numpy as np
 import pytest
 
 from threebody.chaos import perturb, phase_space_separation, run_twins
-from threebody.presets import pythagorean
-from threebody.simulation import RunConfig, Trajectory
+from threebody.presets import figure_eight, pythagorean
+from threebody.simulation import Body, RunConfig, Trajectory
+
+SAME_RUN = RunConfig(duration=70.0, sample_interval=0.1)
 
 
 def test_perturb_nudges_one_field_of_one_body() -> None:
@@ -67,3 +69,25 @@ def test_phase_space_separation_starts_at_the_nudge() -> None:
     separation = phase_space_separation(original, nudged)
     assert separation.shape == original.times.shape
     assert separation[0] == pytest.approx(1e-6, rel=1e-9)
+
+
+def peak_separation_growth(bodies: list[Body]) -> float:
+    original, nudged = run_twins(bodies, perturb(bodies, 0, 'x', 1e-8), SAME_RUN)
+    separation = phase_space_separation(original, nudged)
+    return float(separation.max() / separation[0])
+
+
+def test_identical_runs_have_exactly_zero_separation() -> None:
+    bodies = pythagorean()
+    first, second = run_twins(bodies, bodies, SAME_RUN)
+    assert not phase_space_separation(first, second).any()
+
+
+def test_pythagorean_separation_grows_by_orders_of_magnitude() -> None:
+    # measured about 1e9 by t = 70
+    assert peak_separation_growth(pythagorean()) > 1e7
+
+
+def test_figure_eight_separation_stays_small() -> None:
+    # measured about 460, roughly linear in time
+    assert peak_separation_growth(figure_eight()) < 1e4
