@@ -3,7 +3,7 @@ import io
 import numpy as np
 from matplotlib.figure import Figure
 
-from threebody.plots import plot_energy_error, plot_trajectory
+from threebody.plots import plot_energy_error, plot_separation, plot_trajectory
 from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import RunConfig, relative_energy_error, run
 
@@ -43,3 +43,18 @@ def test_plot_energy_error_draws_error_against_time_on_a_log_scale() -> None:
 def test_plot_energy_error_renders_with_agg() -> None:
     trajectory = run(pythagorean(), RunConfig(duration=20.0, sample_interval=0.1))
     assert render_png(plot_energy_error(trajectory)).startswith(b'\x89PNG')
+
+
+def test_plot_separation_draws_separation_on_a_log_scale() -> None:
+    times = np.linspace(0.0, 10.0, 11)
+    separation = 1e-8 * np.exp(times)
+    (axes,) = plot_separation(times, separation).axes
+    (line,) = axes.get_lines()
+    np.testing.assert_array_equal(line.get_xdata(), times)
+    np.testing.assert_array_equal(line.get_ydata(), separation)
+    assert axes.get_yscale() == 'log'
+
+
+def test_plot_separation_renders_with_agg() -> None:
+    times = np.linspace(0.0, 10.0, 11)
+    assert render_png(plot_separation(times, 1e-8 * np.exp(times))).startswith(b'\x89PNG')

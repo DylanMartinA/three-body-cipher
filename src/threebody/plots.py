@@ -1,4 +1,7 @@
+import numpy as np
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from numpy.typing import NDArray
 
 from threebody.simulation import Trajectory, relative_energy_error
 
@@ -7,9 +10,16 @@ SERIES_COLORS = ('#2a78d6', '#eb6834', '#1baf7a')
 GRID_COLOR = '#e6e6e3'
 
 
+def styled_axes(figure: Figure) -> Axes:
+    axes = figure.add_subplot()
+    axes.grid(color=GRID_COLOR, linewidth=0.5)
+    axes.spines[['top', 'right']].set_visible(False)
+    return axes
+
+
 def plot_trajectory(trajectory: Trajectory) -> Figure:
     figure = Figure(layout='constrained')
-    axes = figure.add_subplot()
+    axes = styled_axes(figure)
     for body, color in enumerate(SERIES_COLORS):
         x = trajectory.positions[:, body, 0]
         y = trajectory.positions[:, body, 1]
@@ -19,15 +29,13 @@ def plot_trajectory(trajectory: Trajectory) -> Figure:
     axes.set_aspect('equal', adjustable='datalim')
     axes.set_xlabel('x')
     axes.set_ylabel('y')
-    axes.grid(color=GRID_COLOR, linewidth=0.5)
-    axes.spines[['top', 'right']].set_visible(False)
     figure.legend(loc='outside right upper', frameon=False)
     return figure
 
 
 def plot_energy_error(trajectory: Trajectory) -> Figure:
     figure = Figure(layout='constrained')
-    axes = figure.add_subplot()
+    axes = styled_axes(figure)
     axes.plot(
         trajectory.times, relative_energy_error(trajectory), color=SERIES_COLORS[0], linewidth=1.0
     )
@@ -35,6 +43,14 @@ def plot_energy_error(trajectory: Trajectory) -> Figure:
     axes.set_yscale('log', nonpositive='mask')
     axes.set_xlabel('time')
     axes.set_ylabel('relative energy error')
-    axes.grid(color=GRID_COLOR, linewidth=0.5)
-    axes.spines[['top', 'right']].set_visible(False)
+    return figure
+
+
+def plot_separation(times: NDArray[np.float64], separation: NDArray[np.float64]) -> Figure:
+    figure = Figure(layout='constrained')
+    axes = styled_axes(figure)
+    axes.plot(times, separation, color=SERIES_COLORS[0], linewidth=1.0)
+    axes.set_yscale('log')
+    axes.set_xlabel('time')
+    axes.set_ylabel('phase space separation')
     return figure
