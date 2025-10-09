@@ -1,7 +1,9 @@
+import math
+
 import numpy as np
 import pytest
 
-from threebody.chaos import perturb, phase_space_separation, run_twins
+from threebody.chaos import lyapunov_estimate, perturb, phase_space_separation, run_twins
 from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import Body, RunConfig, Trajectory
 
@@ -91,3 +93,17 @@ def test_pythagorean_separation_grows_by_orders_of_magnitude() -> None:
 def test_figure_eight_separation_stays_small() -> None:
     # measured about 460, roughly linear in time
     assert peak_separation_growth(figure_eight()) < 1e4
+
+
+def test_lyapunov_estimate_reports_one_value_per_renormalization() -> None:
+    estimate = lyapunov_estimate(pythagorean(), RunConfig(2.0, 0.1), 1e-7)
+    np.testing.assert_allclose(estimate.times, np.arange(1, 21) * 0.1)
+    assert estimate.exponents.shape == estimate.times.shape
+
+
+def test_lyapunov_estimate_first_interval_matches_twin_runs() -> None:
+    bodies = pythagorean()
+    original, nudged = run_twins(bodies, perturb(bodies, 0, 'x', 1e-7), RunConfig(0.1, 0.1))
+    stretch = phase_space_separation(original, nudged)[1] / 1e-7
+    estimate = lyapunov_estimate(bodies, RunConfig(0.1, 0.1), 1e-7)
+    assert estimate.exponents[0] == pytest.approx(math.log(stretch) / 0.1, rel=1e-12)

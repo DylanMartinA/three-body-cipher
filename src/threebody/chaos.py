@@ -1,12 +1,20 @@
-from dataclasses import replace
+import math
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
+import rebound
 from numpy.typing import NDArray
 
-from threebody.simulation import Body, RunConfig, Trajectory, run
+from threebody.simulation import Body, RunConfig, Trajectory, build_simulation, run, sample_times
 
 BodyField = Literal['mass', 'x', 'y', 'vx', 'vy']
+
+
+@dataclass(frozen=True)
+class LyapunovEstimate:
+    times: NDArray[np.float64]
+    exponents: NDArray[np.float64]
 
 
 def perturb(bodies: list[Body], body_index: int, field: BodyField, amount: float) -> list[Body]:
@@ -28,3 +36,30 @@ def phase_space_separation(first: Trajectory, second: Trajectory) -> NDArray[np.
         dtype=np.float64,
     )
     return np.linalg.norm(offsets, axis=(1, 2))
+
+
+def phase_space_state(sim: rebound.Simulation) -> NDArray[np.float64]:
+    return np.array([(p.x, p.y, p.vx, p.vy) for p in sim.particles], dtype=np.float64)
+
+
+def lyapunov_estimate(
+    bodies: list[Body], config: RunConfig, initial_separation: float
+) -> LyapunovEstimate:
+    reference = build_simulation(bodies)
+    shadow = build_simulation(perturb(bodies, 0, 'x', initial_separation))
+    # renormalize at every sample, so sample_interval is the renormalization interval
+    times = sample_times(config)[1:]
+    exponents = np.empty_like(times)
+    log_stretch = 0.0
+    for index, time in enumerate(times):
+        reference.integrate(time, exact_finish_time=1)
+        shadow.integrate(time, exact_finish_time=1)
+        reference_state = phase_space_state(reference)
+        offset = phase_space_state(shadow) - reference_state
+        separation = float(np.linalg.norm(offset))
+        log_stretch += math.log(separation / initial_separation)
+        exponents[index] = log_stretch / time
+        rescaled = reference_state + offset * (initial_separation / separation)
+        for particle, (x, y, vx, vy) in zip(shadow.particles, rescaled, strict=True):
+            particle.x, particle.y, particle.vx, particle.vy = x, y, vx, vy
+    return LyapunovEstimate(times=times, exponents=exponents)
