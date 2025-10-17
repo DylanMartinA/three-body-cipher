@@ -1,9 +1,9 @@
-import itertools
 from collections.abc import Callable
 
 import numpy as np
 import pytest
 
+from threebody.encounters import min_sampled_pair_distance
 from threebody.presets import FIGURE_EIGHT_PERIOD, figure_eight, pythagorean
 from threebody.simulation import Body, RunConfig, relative_energy_error, run
 
@@ -35,12 +35,7 @@ def test_pythagorean_starts_at_rest() -> None:
 
 def test_pythagorean_energy_holds_through_first_close_encounters() -> None:
     trajectory = run(pythagorean(), RunConfig(duration=20.0, sample_interval=0.01))
-    positions = trajectory.positions
-    closest = min(
-        np.linalg.norm(positions[:, first] - positions[:, second], axis=1).min()
-        for first, second in itertools.combinations(range(3), 2)
-    )
     # sampled closest approach is about 0.006 at t = 15.83
-    assert closest < 0.01
+    assert min_sampled_pair_distance(trajectory) < 0.01
     # measured about 1.5e-10, almost all of it from the t = 15.83 encounter
     assert relative_energy_error(trajectory).max() < 1e-8
