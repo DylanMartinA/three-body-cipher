@@ -3,7 +3,8 @@ import io
 import numpy as np
 from matplotlib.figure import Figure
 
-from threebody.plots import plot_energy_error, plot_separation, plot_trajectory
+from threebody.chaos import LyapunovEstimate
+from threebody.plots import plot_energy_error, plot_lyapunov, plot_separation, plot_trajectory
 from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import RunConfig, relative_energy_error, run
 
@@ -58,3 +59,19 @@ def test_plot_separation_draws_separation_on_a_log_scale() -> None:
 def test_plot_separation_renders_with_agg() -> None:
     times = np.linspace(0.0, 10.0, 11)
     assert render_png(plot_separation(times, 1e-8 * np.exp(times))).startswith(b'\x89PNG')
+
+
+def test_plot_lyapunov_draws_the_estimate_against_time() -> None:
+    times = np.linspace(0.1, 2.0, 20)
+    estimate = LyapunovEstimate(times=times, exponents=1.0 / times)
+    (axes,) = plot_lyapunov(estimate).axes
+    zero_line, line = axes.get_lines()
+    np.testing.assert_array_equal(zero_line.get_ydata(), [0.0, 0.0])
+    np.testing.assert_array_equal(line.get_xdata(), times)
+    np.testing.assert_array_equal(line.get_ydata(), 1.0 / times)
+
+
+def test_plot_lyapunov_renders_with_agg() -> None:
+    times = np.linspace(0.1, 2.0, 20)
+    estimate = LyapunovEstimate(times=times, exponents=1.0 / times)
+    assert render_png(plot_lyapunov(estimate)).startswith(b'\x89PNG')

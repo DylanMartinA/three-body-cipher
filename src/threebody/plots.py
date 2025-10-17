@@ -3,6 +3,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from numpy.typing import NDArray
 
+from threebody.chaos import LyapunovEstimate
 from threebody.simulation import Trajectory, relative_energy_error
 
 # first three slots of a categorical palette checked for colorblind separation
@@ -53,4 +54,14 @@ def plot_separation(times: NDArray[np.float64], separation: NDArray[np.float64])
     axes.set_yscale('log')
     axes.set_xlabel('time')
     axes.set_ylabel('phase space separation')
+    return figure
+
+
+def plot_lyapunov(estimate: LyapunovEstimate) -> Figure:
+    figure = Figure(layout='constrained')
+    axes = styled_axes(figure)
+    axes.axhline(0.0, color=GRID_COLOR, linewidth=1.0)
+    axes.plot(estimate.times, estimate.exponents, color=SERIES_COLORS[0], linewidth=1.0)
+    axes.set_xlabel('time')
+    axes.set_ylabel('finite time lyapunov estimate')
     return figure
