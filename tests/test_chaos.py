@@ -1,11 +1,16 @@
+import math
+from collections.abc import Callable
+
 import numpy as np
 import pytest
 
-from threebody.chaos import perturb, phase_space_separation, run_twins
+from threebody.chaos import lyapunov_estimate, perturb, phase_space_separation, run_twins
 from threebody.presets import figure_eight, pythagorean
-from threebody.simulation import Body, RunConfig, Trajectory
+from threebody.simulation import Body, RunConfig, Trajectory, build_simulation
 
 SAME_RUN = RunConfig(duration=70.0, sample_interval=0.1)
+# well above the ias15 error at the t = 15.83 encounter, about 1e-10
+INITIAL_SEPARATION = 1e-7
 
 
 def test_perturb_nudges_one_field_of_one_body() -> None:
@@ -91,3 +96,66 @@ def test_pythagorean_separation_grows_by_orders_of_magnitude() -> None:
 def test_figure_eight_separation_stays_small() -> None:
     # measured about 460, roughly linear in time
     assert peak_separation_growth(figure_eight()) < 1e4
+
+
+def test_lyapunov_estimate_reports_one_value_per_renormalization() -> None:
+    estimate = lyapunov_estimate(pythagorean(), RunConfig(2.0, 0.1), 1e-7)
+    np.testing.assert_allclose(estimate.times, np.arange(1, 21) * 0.1)
+    assert estimate.exponents.shape == estimate.times.shape
+
+
+def test_lyapunov_estimate_first_interval_matches_twin_runs() -> None:
+    bodies = pythagorean()
+    original, nudged = run_twins(bodies, perturb(bodies, 0, 'x', 1e-7), RunConfig(0.1, 0.1))
+    stretch = phase_space_separation(original, nudged)[1] / 1e-7
+    estimate = lyapunov_estimate(bodies, RunConfig(0.1, 0.1), 1e-7)
+    assert estimate.exponents[0] == pytest.approx(math.log(stretch) / 0.1, rel=1e-12)
+
+
+def test_figure_eight_lyapunov_trends_toward_zero() -> None:
+    early = lyapunov_estimate(figure_eight(), RunConfig(20.0, 0.1), INITIAL_SEPARATION)
+    late = lyapunov_estimate(figure_eight(), SAME_RUN, INITIAL_SEPARATION)
+    # measured 0.217 at t = 20 and 0.081 at t = 70, falling roughly like 1 / t
+    assert late.exponents[-1] < 0.5 * early.exponents[-1]
+    assert late.exponents[-1] < 0.15
+
+
+def test_pythagorean_lyapunov_is_clearly_positive() -> None:
+    estimate = lyapunov_estimate(pythagorean(), SAME_RUN, INITIAL_SEPARATION)
+    # measured 0.294 at t = 70
+    assert estimate.exponents[-1] > 0.2
+
+
+def variational_exponent(bodies: list[Body], duration: float) -> float:
+    sim = build_simulation(bodies)
+    variation = sim.add_variation()
+    variation.particles[0].x = 1.0
+    sim.integrate(duration, exact_finish_time=1)
+    tangent = [(p.x, p.y, p.vx, p.vy) for p in variation.particles]
+    return math.log(float(np.linalg.norm(tangent))) / duration
+
+
+@pytest.mark.parametrize('preset', [figure_eight, pythagorean])
+def test_lyapunov_estimate_matches_rebound_variational_equations(
+    preset: Callable[[], list[Body]],
+) -> None:
+    estimate = lyapunov_estimate(preset(), SAME_RUN, INITIAL_SEPARATION)
+    # same starting direction as the shadow, measured within 0.003 at t = 70
+    assert estimate.exponents[-1] == pytest.approx(variational_exponent(preset(), 70.0), abs=0.02)
+
+
+def rebound_megno_and_lyapunov(bodies: list[Body], duration: float) -> tuple[float, float]:
+    sim = build_simulation(bodies)
+    sim.init_megno(seed=1)
+    sim.integrate(duration, exact_finish_time=1)
+    return sim.megno(), sim.lyapunov()
+
+
+def test_rebound_megno_agrees_on_which_preset_is_chaotic() -> None:
+    # rebound fits its lyapunov number to the megno slope, so only the verdicts are comparable
+    figure_eight_megno, figure_eight_lyapunov = rebound_megno_and_lyapunov(figure_eight(), 70.0)
+    pythagorean_megno, pythagorean_lyapunov = rebound_megno_and_lyapunov(pythagorean(), 70.0)
+    # measured megno 1.96 and 10.2, lyapunov 0.003 and 0.141
+    assert figure_eight_megno == pytest.approx(2.0, abs=0.3)
+    assert pythagorean_megno > 5.0
+    assert pythagorean_lyapunov > 10 * figure_eight_lyapunov
