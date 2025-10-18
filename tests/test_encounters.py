@@ -2,6 +2,8 @@ import numpy as np
 import pytest
 
 from threebody.encounters import (
+    Encounter,
+    encounter_log,
     escape_flags,
     first_escape,
     min_pair_distance_at_samples,
@@ -74,3 +76,24 @@ def test_figure_eight_never_flags_an_escape() -> None:
     trajectory = run(bodies, TO_ESCAPE)
     assert not escape_flags(bodies, trajectory, ESCAPE_DISTANCE).any()
     assert first_escape(bodies, trajectory, ESCAPE_DISTANCE) is None
+
+
+def test_encounter_log_merges_consecutive_samples_into_one_encounter() -> None:
+    body_one_x = [5.0, 0.5, 0.25, 0.75, 5.0, 9.5, 5.0]
+    trajectory = still_trajectory([[(0.0, 0.0), (x, 0.0), (10.0, 0.0)] for x in body_one_x])
+    log = encounter_log(trajectory, threshold=1.0)
+    assert log == [
+        Encounter(time=2.0, pair=(0, 1), min_sampled_distance=0.25),
+        Encounter(time=5.0, pair=(1, 2), min_sampled_distance=0.5),
+    ]
+
+
+def test_pythagorean_log_has_the_three_deep_encounters() -> None:
+    log = encounter_log(run(pythagorean(), RunConfig(20.0, 0.01)), threshold=0.05)
+    assert [encounter.pair for encounter in log] == [(1, 2)] * 3
+    np.testing.assert_allclose([encounter.time for encounter in log], [1.88, 8.76, 15.83])
+
+
+def test_figure_eight_log_is_empty() -> None:
+    # closest sampled pair distance measured at 0.69
+    assert encounter_log(run(figure_eight(), RunConfig(20.0, 0.01)), threshold=0.1) == []

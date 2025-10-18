@@ -1,9 +1,18 @@
+from dataclasses import dataclass
+
 import numpy as np
 from numpy.typing import NDArray
 
 from threebody.simulation import Body, Trajectory
 
 PAIRS = ((0, 1), (0, 2), (1, 2))
+
+
+@dataclass(frozen=True)
+class Encounter:
+    time: float
+    pair: tuple[int, int]
+    min_sampled_distance: float
 
 
 def pair_distances(trajectory: Trajectory) -> NDArray[np.float64]:
@@ -73,3 +82,21 @@ def first_escape(
         return None
     sample, body = flagged[0]
     return int(body), float(trajectory.times[sample])
+
+
+def encounter_log(trajectory: Trajectory, threshold: float) -> list[Encounter]:
+    distances = pair_distances(trajectory)
+    encounters = []
+    for column, pair in enumerate(PAIRS):
+        below = np.concatenate([[False], distances[:, column] < threshold, [False]])
+        edges = np.flatnonzero(below[1:] != below[:-1])
+        for start, end in zip(edges[::2], edges[1::2], strict=True):
+            closest = start + int(np.argmin(distances[start:end, column]))
+            encounters.append(
+                Encounter(
+                    time=float(trajectory.times[closest]),
+                    pair=pair,
+                    min_sampled_distance=float(distances[closest, column]),
+                )
+            )
+    return sorted(encounters, key=lambda encounter: encounter.time)
