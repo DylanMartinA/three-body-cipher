@@ -8,6 +8,8 @@ from threebody.simulation import Trajectory, relative_energy_error
 
 # first three slots of a categorical palette checked for colorblind separation
 SERIES_COLORS = ('#2a78d6', '#eb6834', '#1baf7a')
+# steps of one blue ramp checked as ordinal on white, darkest for the largest nudge
+NUDGE_COLORS = ('#104281', '#256abf', '#5598e7', '#86b6ef')
 GRID_COLOR = '#e6e6e3'
 
 
@@ -54,6 +56,20 @@ def plot_separation(times: NDArray[np.float64], separation: NDArray[np.float64])
     axes.set_yscale('log')
     axes.set_xlabel('time')
     axes.set_ylabel('phase space separation')
+    return figure
+
+
+def plot_separation_sweep(
+    times: NDArray[np.float64], separations: dict[float, NDArray[np.float64]]
+) -> Figure:
+    figure = Figure(layout='constrained')
+    axes = styled_axes(figure)
+    for nudge, color in zip(sorted(separations, reverse=True), NUDGE_COLORS, strict=True):
+        axes.plot(times, separations[nudge], color=color, linewidth=1.0, label=f'{nudge:.0e}')
+    axes.set_yscale('log')
+    axes.set_xlabel('time')
+    axes.set_ylabel('phase space separation')
+    figure.legend(title='nudge', loc='outside right upper', frameon=False)
     return figure
 
 

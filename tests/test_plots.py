@@ -4,7 +4,13 @@ import numpy as np
 from matplotlib.figure import Figure
 
 from threebody.chaos import LyapunovEstimate
-from threebody.plots import plot_energy_error, plot_lyapunov, plot_separation, plot_trajectory
+from threebody.plots import (
+    plot_energy_error,
+    plot_lyapunov,
+    plot_separation,
+    plot_separation_sweep,
+    plot_trajectory,
+)
 from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import RunConfig, relative_energy_error, run
 
@@ -59,6 +65,25 @@ def test_plot_separation_draws_separation_on_a_log_scale() -> None:
 def test_plot_separation_renders_with_agg() -> None:
     times = np.linspace(0.0, 10.0, 11)
     assert render_png(plot_separation(times, 1e-8 * np.exp(times))).startswith(b'\x89PNG')
+
+
+def test_plot_separation_sweep_draws_each_nudge_largest_first() -> None:
+    times = np.linspace(0.0, 10.0, 11)
+    nudges = [1e-13, 1e-10, 1e-7, 1e-4]
+    separations = {nudge: nudge * np.exp(times) for nudge in nudges}
+    (axes,) = plot_separation_sweep(times, separations).axes
+    lines = axes.get_lines()
+    assert [line.get_label() for line in lines] == ['1e-04', '1e-07', '1e-10', '1e-13']
+    for line, nudge in zip(lines, reversed(nudges), strict=True):
+        np.testing.assert_array_equal(line.get_xdata(), times)
+        np.testing.assert_array_equal(line.get_ydata(), separations[nudge])
+    assert axes.get_yscale() == 'log'
+
+
+def test_plot_separation_sweep_renders_with_agg() -> None:
+    times = np.linspace(0.0, 10.0, 11)
+    separations = {nudge: nudge * np.exp(times) for nudge in [1e-13, 1e-10, 1e-7, 1e-4]}
+    assert render_png(plot_separation_sweep(times, separations)).startswith(b'\x89PNG')
 
 
 def test_plot_lyapunov_draws_the_estimate_against_time() -> None:
