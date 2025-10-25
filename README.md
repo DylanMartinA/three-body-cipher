@@ -29,6 +29,8 @@ with the dev dependencies, so start it from the project environment:
 
 - `presets.ipynb` runs the figure-eight orbit and the Pythagorean problem, with their
   trajectories and energy error.
+- `chaos.ipynb` compares nearby runs of both presets, with their separation, Lyapunov estimates,
+  close encounters and the Pythagorean escape.
 
 Notebooks are committed with outputs cleared, and the tests check this. Clear them before
 committing:
