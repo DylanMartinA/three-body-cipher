@@ -64,6 +64,24 @@ def test_sample_times_stop_before_partial_interval() -> None:
     np.testing.assert_array_equal(times, [0.0, 0.5, 1.0])
 
 
+def test_sample_times_start_after_warmup() -> None:
+    times = sample_times(RunConfig(duration=1.0, sample_interval=0.25, warmup=2.0))
+    np.testing.assert_array_equal(times, [2.0, 2.25, 2.5, 2.75, 3.0])
+
+
+def test_run_integrates_through_warmup_before_the_first_sample() -> None:
+    trajectory = run(BODIES, RunConfig(duration=1.0, sample_interval=0.5, warmup=2.0))
+    sim = build_simulation(BODIES)
+    sim.integrate(2.0, exact_finish_time=1)
+    assert trajectory.times[0] == 2.0
+    np.testing.assert_array_equal(
+        trajectory.positions[0], [(particle.x, particle.y) for particle in sim.particles]
+    )
+    np.testing.assert_array_equal(
+        trajectory.velocities[0], [(particle.vx, particle.vy) for particle in sim.particles]
+    )
+
+
 def test_run_returns_arrays_per_sample_body_and_axis() -> None:
     trajectory = run(BODIES, RunConfig(duration=2.0, sample_interval=0.1))
     assert trajectory.times.shape == (21,)
