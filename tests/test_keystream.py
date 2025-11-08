@@ -1,9 +1,18 @@
+import hashlib
 import struct
 
 import numpy as np
 import pytest
 
-from threebody.keystream import KeystreamConfig, extract_raw, pack, quantize, state_vectors
+from threebody.keystream import (
+    HASH_DOMAIN,
+    KeystreamConfig,
+    extract_hashed,
+    extract_raw,
+    pack,
+    quantize,
+    state_vectors,
+)
 from threebody.presets import pythagorean
 from threebody.simulation import RunConfig, Trajectory, run
 
@@ -84,3 +93,19 @@ def test_extract_raw_with_eight_low_bits_is_the_first_packed_byte_of_each_value(
 def test_extract_raw_drops_a_trailing_partial_byte() -> None:
     quantized = np.array([[0b111, 0b000, 0b101]], dtype=np.int64)
     assert extract_raw(quantized, config(low_bits=3)) == bytes([0b1110_0010])
+
+
+def test_extract_hashed_is_sha256_of_the_domain_and_each_packed_sample() -> None:
+    quantized = np.array([[1, -2], [3, 4]], dtype=np.int64)
+    first, second = pack(quantized)
+    expected = (
+        hashlib.sha256(HASH_DOMAIN + first).digest() + hashlib.sha256(HASH_DOMAIN + second).digest()
+    )
+    assert extract_hashed(quantized) == expected
+
+
+def test_extract_hashed_repeats_the_block_for_a_repeated_state() -> None:
+    blocks = extract_hashed(np.array([[5, 6], [7, 8], [5, 6]], dtype=np.int64))
+    assert len(blocks) == 3 * 32
+    assert blocks[:32] == blocks[64:]
+    assert blocks[:32] != blocks[32:64]

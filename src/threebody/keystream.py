@@ -1,3 +1,4 @@
+import hashlib
 from dataclasses import dataclass
 
 import numpy as np
@@ -7,6 +8,7 @@ from threebody.encounters import pair_distances
 from threebody.simulation import Trajectory
 
 INT64_LIMIT = 2.0**63
+HASH_DOMAIN = b'threebody keystream sample v1'
 
 
 @dataclass(frozen=True)
@@ -51,3 +53,8 @@ def extract_raw(quantized: NDArray[np.int64], config: KeystreamConfig) -> bytes:
     # packbits would pad a trailing partial byte with zeros, so drop it instead
     whole_bytes = len(bits) // 8
     return np.packbits(bits[: whole_bytes * 8], bitorder='big').tobytes()
+
+
+def extract_hashed(quantized: NDArray[np.int64]) -> bytes:
+    # no counter, so a repeated state repeats its block and the hash adds no variety of its own
+    return b''.join(hashlib.sha256(HASH_DOMAIN + sample).digest() for sample in pack(quantized))
