@@ -12,6 +12,7 @@ INT64_LIMIT = 2.0**63
 @dataclass(frozen=True)
 class KeystreamConfig:
     fraction_bits: int
+    low_bits: int
 
 
 def state_vectors(trajectory: Trajectory) -> NDArray[np.float64]:
@@ -40,3 +41,13 @@ def quantize(states: NDArray[np.float64], config: KeystreamConfig) -> NDArray[np
 def pack(quantized: NDArray[np.int64]) -> list[bytes]:
     little_endian = quantized.astype('<i8')
     return [sample.tobytes() for sample in little_endian]
+
+
+def extract_raw(quantized: NDArray[np.int64], config: KeystreamConfig) -> bytes:
+    # the nudge sweep in chaos.ipynb found that below about 1e-10 (2**-33) the state stops
+    # following the dynamics after close passes, so bits under that are numerical error, not chaos
+    shifts = np.arange(config.low_bits - 1, -1, -1, dtype=np.int64)
+    bits = ((quantized[..., np.newaxis] >> shifts) & 1).astype(np.uint8).reshape(-1)
+    # packbits would pad a trailing partial byte with zeros, so drop it instead
+    whole_bytes = len(bits) // 8
+    return np.packbits(bits[: whole_bytes * 8], bitorder='big').tobytes()
