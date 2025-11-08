@@ -19,6 +19,7 @@ class Body:
 class RunConfig:
     duration: float
     sample_interval: float
+    warmup: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -41,7 +42,7 @@ def build_simulation(bodies: list[Body]) -> rebound.Simulation:
 def sample_times(config: RunConfig) -> NDArray[np.float64]:
     # tolerance so 0.3 / 0.1 = 2.9999999999999996 still counts the sample at 0.3
     steps = math.floor(config.duration / config.sample_interval + 1e-9)
-    return np.arange(steps + 1, dtype=np.float64) * config.sample_interval
+    return config.warmup + np.arange(steps + 1, dtype=np.float64) * config.sample_interval
 
 
 def run(bodies: list[Body], config: RunConfig) -> Trajectory:

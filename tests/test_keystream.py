@@ -1,0 +1,66 @@
+import struct
+
+import numpy as np
+import pytest
+
+from threebody.keystream import KeystreamConfig, pack, quantize, state_vectors
+from threebody.presets import pythagorean
+from threebody.simulation import RunConfig, Trajectory, run
+
+
+def test_state_vector_order_is_positions_then_velocities_then_distances() -> None:
+    trajectory = Trajectory(
+        times=np.array([0.0]),
+        positions=np.array([[(0.0, 0.0), (3.0, 4.0), (0.0, 1.0)]]),
+        velocities=np.array([[(1.0, 2.0), (3.0, 4.0), (5.0, 6.0)]]),
+        energies=np.array([0.0]),
+    )
+    expected = [0, 0, 3, 4, 0, 1, 1, 2, 3, 4, 5, 6, 5, 1, np.hypot(3.0, 3.0)]
+    np.testing.assert_array_equal(state_vectors(trajectory), [expected])
+
+
+def test_state_vectors_have_one_row_of_fifteen_per_sample() -> None:
+    trajectory = run(pythagorean(), RunConfig(duration=1.0, sample_interval=0.1, warmup=1.0))
+    states = state_vectors(trajectory)
+    assert states.shape == (11, 15)
+    assert states.dtype == np.float64
+
+
+def test_quantize_floors_onto_the_fixed_point_grid() -> None:
+    states = np.array([[1.5, -0.25, 0.1, -0.1]])
+    quantized = quantize(states, KeystreamConfig(fraction_bits=4))
+    np.testing.assert_array_equal(quantized, [[24, -4, 1, -2]])
+    assert quantized.dtype == np.int64
+
+
+def test_quantize_is_exact_at_full_double_precision() -> None:
+    states = np.array([[1.0 + 2.0**-52, -(1.0 + 2.0**-52)]])
+    quantized = quantize(states, KeystreamConfig(fraction_bits=52))
+    np.testing.assert_array_equal(quantized, [[2**52 + 1, -(2**52 + 1)]])
+
+
+def test_quantize_keeps_values_just_inside_int64() -> None:
+    largest = (2.0**63 - 1024) / 2.0**10
+    quantized = quantize(np.array([[largest, -largest]]), KeystreamConfig(fraction_bits=10))
+    np.testing.assert_array_equal(quantized, [[2**63 - 1024, -(2**63 - 1024)]])
+
+
+@pytest.mark.parametrize('value', [2.0**53, -(2.0**53), np.inf, np.nan])
+def test_quantize_rejects_values_outside_int64(value: float) -> None:
+    with pytest.raises(ValueError, match='outside int64 at 10 fraction bits'):
+        quantize(np.array([[0.0, value]]), KeystreamConfig(fraction_bits=10))
+
+
+def test_pack_writes_each_sample_as_little_endian_int64() -> None:
+    packed = pack(np.array([[1, -2], [256, 0]], dtype=np.int64))
+    assert packed == [
+        b'\x01' + b'\x00' * 7 + b'\xfe' + b'\xff' * 7,
+        b'\x00\x01' + b'\x00' * 6 + b'\x00' * 8,
+    ]
+    assert packed == [struct.pack('<2q', 1, -2), struct.pack('<2q', 256, 0)]
+
+
+def test_pack_ignores_the_byte_order_of_its_input() -> None:
+    values = [[1, -2, 2**40 + 3]]
+    big_endian = np.array(values, dtype='>i8')
+    assert pack(big_endian) == pack(np.array(values, dtype='<i8'))
