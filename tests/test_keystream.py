@@ -1,6 +1,7 @@
 import numpy as np
+import pytest
 
-from threebody.keystream import state_vectors
+from threebody.keystream import KeystreamConfig, quantize, state_vectors
 from threebody.presets import pythagorean
 from threebody.simulation import RunConfig, Trajectory, run
 
@@ -21,3 +22,28 @@ def test_state_vectors_have_one_row_of_fifteen_per_sample() -> None:
     states = state_vectors(trajectory)
     assert states.shape == (11, 15)
     assert states.dtype == np.float64
+
+
+def test_quantize_floors_onto_the_fixed_point_grid() -> None:
+    states = np.array([[1.5, -0.25, 0.1, -0.1]])
+    quantized = quantize(states, KeystreamConfig(fraction_bits=4))
+    np.testing.assert_array_equal(quantized, [[24, -4, 1, -2]])
+    assert quantized.dtype == np.int64
+
+
+def test_quantize_is_exact_at_full_double_precision() -> None:
+    states = np.array([[1.0 + 2.0**-52, -(1.0 + 2.0**-52)]])
+    quantized = quantize(states, KeystreamConfig(fraction_bits=52))
+    np.testing.assert_array_equal(quantized, [[2**52 + 1, -(2**52 + 1)]])
+
+
+def test_quantize_keeps_values_just_inside_int64() -> None:
+    largest = (2.0**63 - 1024) / 2.0**10
+    quantized = quantize(np.array([[largest, -largest]]), KeystreamConfig(fraction_bits=10))
+    np.testing.assert_array_equal(quantized, [[2**63 - 1024, -(2**63 - 1024)]])
+
+
+@pytest.mark.parametrize('value', [2.0**53, -(2.0**53), np.inf, np.nan])
+def test_quantize_rejects_values_outside_int64(value: float) -> None:
+    with pytest.raises(ValueError, match='outside int64 at 10 fraction bits'):
+        quantize(np.array([[0.0, value]]), KeystreamConfig(fraction_bits=10))
