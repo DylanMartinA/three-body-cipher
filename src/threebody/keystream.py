@@ -35,3 +35,8 @@ def quantize(states: NDArray[np.float64], config: KeystreamConfig) -> NDArray[np
     if not np.all(np.abs(scaled) < INT64_LIMIT):
         raise ValueError(f'state value outside int64 at {config.fraction_bits} fraction bits')
     return scaled.astype(np.int64)
+
+
+def pack(quantized: NDArray[np.int64]) -> list[bytes]:
+    little_endian = quantized.astype('<i8')
+    return [sample.tobytes() for sample in little_endian]

@@ -1,7 +1,9 @@
+import struct
+
 import numpy as np
 import pytest
 
-from threebody.keystream import KeystreamConfig, quantize, state_vectors
+from threebody.keystream import KeystreamConfig, pack, quantize, state_vectors
 from threebody.presets import pythagorean
 from threebody.simulation import RunConfig, Trajectory, run
 
@@ -47,3 +49,18 @@ def test_quantize_keeps_values_just_inside_int64() -> None:
 def test_quantize_rejects_values_outside_int64(value: float) -> None:
     with pytest.raises(ValueError, match='outside int64 at 10 fraction bits'):
         quantize(np.array([[0.0, value]]), KeystreamConfig(fraction_bits=10))
+
+
+def test_pack_writes_each_sample_as_little_endian_int64() -> None:
+    packed = pack(np.array([[1, -2], [256, 0]], dtype=np.int64))
+    assert packed == [
+        b'\x01' + b'\x00' * 7 + b'\xfe' + b'\xff' * 7,
+        b'\x00\x01' + b'\x00' * 6 + b'\x00' * 8,
+    ]
+    assert packed == [struct.pack('<2q', 1, -2), struct.pack('<2q', 256, 0)]
+
+
+def test_pack_ignores_the_byte_order_of_its_input() -> None:
+    values = [[1, -2, 2**40 + 3]]
+    big_endian = np.array(values, dtype='>i8')
+    assert pack(big_endian) == pack(np.array(values, dtype='<i8'))
