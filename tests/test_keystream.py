@@ -6,19 +6,29 @@ import pytest
 
 from threebody.keystream import (
     HASH_DOMAIN,
+    Extractor,
     KeystreamConfig,
     extract_hashed,
     extract_raw,
     pack,
     quantize,
+    samples_needed,
     state_vectors,
 )
 from threebody.presets import pythagorean
 from threebody.simulation import RunConfig, Trajectory, run
 
 
-def config(fraction_bits: int = 40, low_bits: int = 8) -> KeystreamConfig:
-    return KeystreamConfig(fraction_bits=fraction_bits, low_bits=low_bits)
+def config(
+    fraction_bits: int = 40, extractor: Extractor = 'raw', low_bits: int = 8
+) -> KeystreamConfig:
+    return KeystreamConfig(
+        warmup=1.0,
+        sample_interval=0.1,
+        fraction_bits=fraction_bits,
+        extractor=extractor,
+        low_bits=low_bits,
+    )
 
 
 def test_state_vector_order_is_positions_then_velocities_then_distances() -> None:
@@ -109,3 +119,20 @@ def test_extract_hashed_repeats_the_block_for_a_repeated_state() -> None:
     assert len(blocks) == 3 * 32
     assert blocks[:32] == blocks[64:]
     assert blocks[:32] != blocks[32:64]
+
+
+@pytest.mark.parametrize(
+    ('extractor', 'low_bits', 'n', 'samples'),
+    [
+        ('raw', 8, 0, 0),
+        ('raw', 8, 15, 1),
+        ('raw', 8, 16, 2),
+        ('raw', 3, 45, 8),
+        ('hashed', 8, 32, 1),
+        ('hashed', 8, 33, 2),
+    ],
+)
+def test_samples_needed_covers_n_bytes(
+    extractor: Extractor, low_bits: int, n: int, samples: int
+) -> None:
+    assert samples_needed(config(extractor=extractor, low_bits=low_bits), n) == samples

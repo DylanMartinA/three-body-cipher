@@ -1,19 +1,27 @@
 import hashlib
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
 
 from threebody.encounters import pair_distances
-from threebody.simulation import Trajectory
+from threebody.simulation import Body, RunConfig, Trajectory, run
 
 INT64_LIMIT = 2.0**63
 HASH_DOMAIN = b'threebody keystream sample v1'
+STATE_SIZE = 15
+HASH_SIZE = 32
+
+Extractor = Literal['raw', 'hashed']
 
 
 @dataclass(frozen=True)
 class KeystreamConfig:
+    warmup: float
+    sample_interval: float
     fraction_bits: int
+    extractor: Extractor
     low_bits: int
 
 
@@ -58,3 +66,24 @@ def extract_raw(quantized: NDArray[np.int64], config: KeystreamConfig) -> bytes:
 def extract_hashed(quantized: NDArray[np.int64]) -> bytes:
     # no counter, so a repeated state repeats its block and the hash adds no variety of its own
     return b''.join(hashlib.sha256(HASH_DOMAIN + sample).digest() for sample in pack(quantized))
+
+
+def samples_needed(config: KeystreamConfig, n: int) -> int:
+    bits_per_sample = STATE_SIZE * config.low_bits if config.extractor == 'raw' else 8 * HASH_SIZE
+    return -(-8 * n // bits_per_sample)
+
+
+def keystream(bodies: list[Body], config: KeystreamConfig, n: int) -> bytes:
+    samples = samples_needed(config, n)
+    if samples == 0:
+        return b''
+    # stop at the last sample the n bytes need, on the same grid a longer run would use
+    sampling = RunConfig(
+        duration=(samples - 1) * config.sample_interval,
+        sample_interval=config.sample_interval,
+        warmup=config.warmup,
+    )
+    quantized = quantize(state_vectors(run(bodies, sampling)), config)
+    if config.extractor == 'raw':
+        return extract_raw(quantized, config)[:n]
+    return extract_hashed(quantized)[:n]
