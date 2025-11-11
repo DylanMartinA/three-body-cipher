@@ -1,11 +1,36 @@
+import hashlib
 import struct
 
 import numpy as np
 import pytest
 
-from threebody.keystream import KeystreamConfig, pack, quantize, state_vectors
+from threebody.chaos import perturb
+from threebody.keystream import (
+    HASH_DOMAIN,
+    Extractor,
+    KeystreamConfig,
+    extract_hashed,
+    extract_raw,
+    keystream,
+    pack,
+    quantize,
+    samples_needed,
+    state_vectors,
+)
 from threebody.presets import pythagorean
 from threebody.simulation import RunConfig, Trajectory, run
+
+
+def config(
+    fraction_bits: int = 40, extractor: Extractor = 'raw', low_bits: int = 8
+) -> KeystreamConfig:
+    return KeystreamConfig(
+        warmup=1.0,
+        sample_interval=0.1,
+        fraction_bits=fraction_bits,
+        extractor=extractor,
+        low_bits=low_bits,
+    )
 
 
 def test_state_vector_order_is_positions_then_velocities_then_distances() -> None:
@@ -28,27 +53,27 @@ def test_state_vectors_have_one_row_of_fifteen_per_sample() -> None:
 
 def test_quantize_floors_onto_the_fixed_point_grid() -> None:
     states = np.array([[1.5, -0.25, 0.1, -0.1]])
-    quantized = quantize(states, KeystreamConfig(fraction_bits=4))
+    quantized = quantize(states, config(fraction_bits=4))
     np.testing.assert_array_equal(quantized, [[24, -4, 1, -2]])
     assert quantized.dtype == np.int64
 
 
 def test_quantize_is_exact_at_full_double_precision() -> None:
     states = np.array([[1.0 + 2.0**-52, -(1.0 + 2.0**-52)]])
-    quantized = quantize(states, KeystreamConfig(fraction_bits=52))
+    quantized = quantize(states, config(fraction_bits=52))
     np.testing.assert_array_equal(quantized, [[2**52 + 1, -(2**52 + 1)]])
 
 
 def test_quantize_keeps_values_just_inside_int64() -> None:
     largest = (2.0**63 - 1024) / 2.0**10
-    quantized = quantize(np.array([[largest, -largest]]), KeystreamConfig(fraction_bits=10))
+    quantized = quantize(np.array([[largest, -largest]]), config(fraction_bits=10))
     np.testing.assert_array_equal(quantized, [[2**63 - 1024, -(2**63 - 1024)]])
 
 
 @pytest.mark.parametrize('value', [2.0**53, -(2.0**53), np.inf, np.nan])
 def test_quantize_rejects_values_outside_int64(value: float) -> None:
     with pytest.raises(ValueError, match='outside int64 at 10 fraction bits'):
-        quantize(np.array([[0.0, value]]), KeystreamConfig(fraction_bits=10))
+        quantize(np.array([[0.0, value]]), config(fraction_bits=10))
 
 
 def test_pack_writes_each_sample_as_little_endian_int64() -> None:
@@ -64,3 +89,95 @@ def test_pack_ignores_the_byte_order_of_its_input() -> None:
     values = [[1, -2, 2**40 + 3]]
     big_endian = np.array(values, dtype='>i8')
     assert pack(big_endian) == pack(np.array(values, dtype='<i8'))
+
+
+def test_extract_raw_takes_low_bits_most_significant_first() -> None:
+    quantized = np.array([[0b1011_0110, -1]], dtype=np.int64)
+    assert extract_raw(quantized, config(low_bits=4)) == bytes([0b0110_1111])
+
+
+def test_extract_raw_with_eight_low_bits_is_the_first_packed_byte_of_each_value() -> None:
+    quantized = np.array([[1, -2, 2**40 + 0xAB], [-(2**33) - 1, 255, 256]], dtype=np.int64)
+    expected = bytes(packed[offset] for packed in pack(quantized) for offset in range(0, 24, 8))
+    assert extract_raw(quantized, config(low_bits=8)) == expected
+
+
+def test_extract_raw_drops_a_trailing_partial_byte() -> None:
+    quantized = np.array([[0b111, 0b000, 0b101]], dtype=np.int64)
+    assert extract_raw(quantized, config(low_bits=3)) == bytes([0b1110_0010])
+
+
+def test_extract_hashed_is_sha256_of_the_domain_and_each_packed_sample() -> None:
+    quantized = np.array([[1, -2], [3, 4]], dtype=np.int64)
+    first, second = pack(quantized)
+    expected = (
+        hashlib.sha256(HASH_DOMAIN + first).digest() + hashlib.sha256(HASH_DOMAIN + second).digest()
+    )
+    assert extract_hashed(quantized) == expected
+
+
+def test_extract_hashed_repeats_the_block_for_a_repeated_state() -> None:
+    blocks = extract_hashed(np.array([[5, 6], [7, 8], [5, 6]], dtype=np.int64))
+    assert len(blocks) == 3 * 32
+    assert blocks[:32] == blocks[64:]
+    assert blocks[:32] != blocks[32:64]
+
+
+@pytest.mark.parametrize(
+    ('extractor', 'low_bits', 'n', 'samples'),
+    [
+        ('raw', 8, 0, 0),
+        ('raw', 8, 15, 1),
+        ('raw', 8, 16, 2),
+        ('raw', 3, 45, 8),
+        ('hashed', 8, 32, 1),
+        ('hashed', 8, 33, 2),
+    ],
+)
+def test_samples_needed_covers_n_bytes(
+    extractor: Extractor, low_bits: int, n: int, samples: int
+) -> None:
+    assert samples_needed(config(extractor=extractor, low_bits=low_bits), n) == samples
+
+
+@pytest.mark.parametrize('extractor', ['raw', 'hashed'])
+def test_keystream_is_deterministic(extractor: Extractor) -> None:
+    first = keystream(pythagorean(), config(extractor=extractor), 100)
+    assert keystream(pythagorean(), config(extractor=extractor), 100) == first
+
+
+@pytest.mark.parametrize('extractor', ['raw', 'hashed'])
+@pytest.mark.parametrize('n', [0, 1, 15, 16, 31, 32, 33, 100])
+def test_keystream_returns_exactly_n_bytes(extractor: Extractor, n: int) -> None:
+    assert len(keystream(pythagorean(), config(extractor=extractor), n)) == n
+
+
+@pytest.mark.parametrize('extractor', ['raw', 'hashed'])
+def test_shorter_keystream_is_a_prefix_of_a_longer_one(extractor: Extractor) -> None:
+    longer = keystream(pythagorean(), config(extractor=extractor), 100)
+    assert keystream(pythagorean(), config(extractor=extractor), 40) == longer[:40]
+
+
+@pytest.mark.parametrize('extractor', ['raw', 'hashed'])
+def test_tiny_nudge_changes_the_keystream(extractor: Extractor) -> None:
+    # measured at 40 fraction bits: nudges of 1e-15 or less leave the first 150 bytes alone,
+    # since they are still under the 2**-40 grid step that early
+    nudged = perturb(pythagorean(), 0, 'x', 1e-10)
+    original = keystream(pythagorean(), config(extractor=extractor), 64)
+    assert keystream(nudged, config(extractor=extractor), 64) != original
+
+
+def test_raw_keystream_is_the_low_bits_of_the_quantized_states() -> None:
+    raw = config(extractor='raw', low_bits=8)
+    sampling = RunConfig(duration=0.9, sample_interval=0.1, warmup=1.0)
+    quantized = quantize(state_vectors(run(pythagorean(), sampling)), raw)
+    low_bytes = bytes(int(value) & 0xFF for value in quantized.reshape(-1))
+    assert keystream(pythagorean(), raw, 150) == low_bytes
+
+
+def test_hashed_keystream_starts_with_sha256_of_the_first_sample() -> None:
+    hashed = config(extractor='hashed')
+    first_sample = run(pythagorean(), RunConfig(duration=0.0, sample_interval=0.1, warmup=1.0))
+    values = quantize(state_vectors(first_sample), hashed)[0]
+    by_hand = hashlib.sha256(HASH_DOMAIN + struct.pack('<15q', *map(int, values))).digest()
+    assert keystream(pythagorean(), hashed, 32) == by_hand
