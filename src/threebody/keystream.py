@@ -6,7 +6,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from threebody.encounters import pair_distances
-from threebody.simulation import Body, RunConfig, Trajectory, run
+from threebody.simulation import Body, RunConfig, Trajectory, run, sample_times
 
 INT64_LIMIT = 2.0**63
 HASH_DOMAIN = b'threebody keystream sample v1'
@@ -19,10 +19,29 @@ Extractor = Literal['raw', 'hashed']
 @dataclass(frozen=True)
 class KeystreamConfig:
     warmup: float
+    duration: float
     sample_interval: float
     fraction_bits: int
     extractor: Extractor
     low_bits: int
+
+
+DEFAULT_KEYSTREAM = KeystreamConfig(
+    warmup=10.0,
+    duration=50.0,
+    sample_interval=0.1,
+    fraction_bits=40,
+    extractor='hashed',
+    low_bits=8,
+)
+
+
+def sampling_window(config: KeystreamConfig) -> RunConfig:
+    return RunConfig(
+        duration=config.duration,
+        sample_interval=config.sample_interval,
+        warmup=config.warmup,
+    )
 
 
 def state_vectors(trajectory: Trajectory) -> NDArray[np.float64]:
@@ -68,12 +87,22 @@ def extract_hashed(quantized: NDArray[np.int64]) -> bytes:
     return b''.join(hashlib.sha256(HASH_DOMAIN + sample).digest() for sample in pack(quantized))
 
 
+def bits_per_sample(config: KeystreamConfig) -> int:
+    return STATE_SIZE * config.low_bits if config.extractor == 'raw' else 8 * HASH_SIZE
+
+
 def samples_needed(config: KeystreamConfig, n: int) -> int:
-    bits_per_sample = STATE_SIZE * config.low_bits if config.extractor == 'raw' else 8 * HASH_SIZE
-    return -(-8 * n // bits_per_sample)
+    return -(-8 * n // bits_per_sample(config))
+
+
+def capacity(config: KeystreamConfig) -> int:
+    return len(sample_times(sampling_window(config))) * bits_per_sample(config) // 8
 
 
 def keystream(bodies: list[Body], config: KeystreamConfig, n: int) -> bytes:
+    # validation only covers the window, so nothing past it can be trusted
+    if n > capacity(config):
+        raise ValueError(f'{n} bytes is more than the {capacity(config)} the window holds')
     samples = samples_needed(config, n)
     if samples == 0:
         return b''

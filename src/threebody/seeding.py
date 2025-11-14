@@ -1,7 +1,11 @@
 import hashlib
+import itertools
+import math
 from dataclasses import dataclass
 
-from threebody.simulation import Body
+from threebody.encounters import escape_flags
+from threebody.keystream import KeystreamConfig, sampling_window
+from threebody.simulation import Body, run
 
 SEED_SIZE = 32
 SEED_DOMAIN = b'threebody seed expansion v1'
@@ -13,12 +17,14 @@ class SeedingConfig:
     mass_range: tuple[float, float]
     position_range: tuple[float, float]
     velocity_range: tuple[float, float]
+    escape_distance: float
 
 
 DEFAULT_SEEDING = SeedingConfig(
     mass_range=(0.5, 1.5),
     position_range=(-1.0, 1.0),
     velocity_range=(-0.5, 0.5),
+    escape_distance=5.0,
 )
 
 
@@ -53,3 +59,27 @@ def derive_bodies(seed: bytes, config: SeedingConfig) -> list[Body]:
             )
         )
     return bodies
+
+
+def internal_energy(bodies: list[Body]) -> float:
+    total_mass = sum(body.mass for body in bodies)
+    center_vx = sum(body.mass * body.vx for body in bodies) / total_mass
+    center_vy = sum(body.mass * body.vy for body in bodies) / total_mass
+    kinetic = sum(
+        0.5 * body.mass * ((body.vx - center_vx) ** 2 + (body.vy - center_vy) ** 2)
+        for body in bodies
+    )
+    potential = -sum(
+        first.mass * second.mass / math.hypot(first.x - second.x, first.y - second.y)
+        for first, second in itertools.combinations(bodies, 2)
+    )
+    return kinetic + potential
+
+
+def is_acceptable(bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig) -> bool:
+    if internal_energy(bodies) >= 0.0:
+        return False
+    # the same run the keystream samples, since a run with other stops drifts away from it;
+    # an escape flag persists, so one raised during the warm-up still shows at the first sample
+    trajectory = run(bodies, sampling_window(keystream))
+    return not escape_flags(bodies, trajectory, seeding.escape_distance).any()

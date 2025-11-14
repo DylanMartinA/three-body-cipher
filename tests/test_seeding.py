@@ -1,15 +1,20 @@
 import hashlib
+from dataclasses import replace
 
 import pytest
 
+from threebody.keystream import DEFAULT_KEYSTREAM
+from threebody.presets import figure_eight, pythagorean
 from threebody.seeding import (
     DEFAULT_SEEDING,
     SEED_DOMAIN,
-    SeedingConfig,
     derive_bodies,
+    internal_energy,
+    is_acceptable,
     scale,
     unit_floats,
 )
+from threebody.simulation import Body, build_simulation
 
 SEED = bytes(range(32))
 
@@ -40,8 +45,11 @@ def test_scale_maps_the_unit_interval_onto_the_range() -> None:
 
 
 def test_derived_bodies_follow_the_draw_order() -> None:
-    config = SeedingConfig(
-        mass_range=(0.0, 1.0), position_range=(0.0, 1.0), velocity_range=(0.0, 1.0)
+    config = replace(
+        DEFAULT_SEEDING,
+        mass_range=(0.0, 1.0),
+        position_range=(0.0, 1.0),
+        velocity_range=(0.0, 1.0),
     )
     draws = unit_floats(SEED, 15)
     bodies = derive_bodies(SEED, config)
@@ -62,3 +70,43 @@ def test_derived_bodies_stay_inside_the_public_ranges() -> None:
             assert inside(body.y, DEFAULT_SEEDING.position_range)
             assert inside(body.vx, DEFAULT_SEEDING.velocity_range)
             assert inside(body.vy, DEFAULT_SEEDING.velocity_range)
+
+
+def test_internal_energy_matches_rebound_in_the_center_of_mass_frame() -> None:
+    bodies = [
+        Body(mass=1.0, x=1.0, y=0.0, vx=0.3, vy=0.5),
+        Body(mass=2.0, x=-0.5, y=0.25, vx=0.4, vy=-0.25),
+        Body(mass=3.0, x=0.0, y=-1.0, vx=0.1, vy=0.0),
+    ]
+    sim = build_simulation(bodies)
+    sim.move_to_com()
+    assert internal_energy(bodies) == pytest.approx(sim.energy(), rel=1e-12)
+
+
+def test_internal_energy_ignores_bulk_motion() -> None:
+    bodies = pythagorean()
+    drifting = [replace(body, vx=body.vx + 7.0, vy=body.vy - 3.0) for body in bodies]
+    assert internal_energy(drifting) == pytest.approx(internal_energy(bodies), rel=1e-12)
+
+
+def test_rejects_a_config_that_is_not_bound() -> None:
+    fast = [replace(body, vx=10.0 * (index - 1)) for index, body in enumerate(pythagorean())]
+    assert internal_energy(fast) > 0.0
+    assert not is_acceptable(fast, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+
+
+def test_accepts_the_figure_eight() -> None:
+    assert is_acceptable(figure_eight(), DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+
+
+@pytest.mark.parametrize(
+    ('warmup', 'duration', 'acceptable'),
+    [(0.0, 20.0, True), (55.0, 15.0, False), (65.0, 5.0, False)],
+    ids=['window ends before the escape', 'escape inside the window', 'escape during warm-up'],
+)
+def test_pythagorean_is_rejected_once_the_window_reaches_its_escape(
+    warmup: float, duration: float, acceptable: bool
+) -> None:
+    # body 1 is first flagged at t = 60.7
+    window = replace(DEFAULT_KEYSTREAM, warmup=warmup, duration=duration)
+    assert is_acceptable(pythagorean(), DEFAULT_SEEDING, window) is acceptable

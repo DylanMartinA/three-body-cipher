@@ -1,5 +1,6 @@
 import hashlib
 import struct
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -9,6 +10,7 @@ from threebody.keystream import (
     HASH_DOMAIN,
     Extractor,
     KeystreamConfig,
+    capacity,
     extract_hashed,
     extract_raw,
     keystream,
@@ -26,6 +28,7 @@ def config(
 ) -> KeystreamConfig:
     return KeystreamConfig(
         warmup=1.0,
+        duration=10.0,
         sample_interval=0.1,
         fraction_bits=fraction_bits,
         extractor=extractor,
@@ -181,3 +184,18 @@ def test_hashed_keystream_starts_with_sha256_of_the_first_sample() -> None:
     values = quantize(state_vectors(first_sample), hashed)[0]
     by_hand = hashlib.sha256(HASH_DOMAIN + struct.pack('<15q', *map(int, values))).digest()
     assert keystream(pythagorean(), hashed, 32) == by_hand
+
+
+def test_capacity_is_the_whole_bytes_in_the_window() -> None:
+    # 101 samples from t = 1 to 11
+    assert capacity(config(extractor='raw', low_bits=8)) == 101 * 15
+    assert capacity(config(extractor='raw', low_bits=3)) == 101 * 45 // 8
+    assert capacity(config(extractor='hashed')) == 101 * 32
+
+
+@pytest.mark.parametrize('extractor', ['raw', 'hashed'])
+def test_keystream_fills_the_window_and_refuses_more(extractor: Extractor) -> None:
+    short = replace(config(extractor=extractor), duration=1.0)
+    assert len(keystream(pythagorean(), short, capacity(short))) == capacity(short)
+    with pytest.raises(ValueError, match='more than the'):
+        keystream(pythagorean(), short, capacity(short) + 1)
