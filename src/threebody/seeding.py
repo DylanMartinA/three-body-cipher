@@ -1,7 +1,7 @@
 import hashlib
 import itertools
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from threebody.encounters import escape_flags
 from threebody.keystream import KeystreamConfig, sampling_window
@@ -65,13 +65,27 @@ def candidate_bodies(seed: bytes, config: SeedingConfig, counter: int) -> list[B
     return bodies
 
 
-def internal_energy(bodies: list[Body]) -> float:
+def to_center_of_mass_frame(bodies: list[Body]) -> list[Body]:
     total_mass = sum(body.mass for body in bodies)
+    center_x = sum(body.mass * body.x for body in bodies) / total_mass
+    center_y = sum(body.mass * body.y for body in bodies) / total_mass
     center_vx = sum(body.mass * body.vx for body in bodies) / total_mass
     center_vy = sum(body.mass * body.vy for body in bodies) / total_mass
-    kinetic = sum(
-        0.5 * body.mass * ((body.vx - center_vx) ** 2 + (body.vy - center_vy) ** 2)
+    return [
+        replace(
+            body,
+            x=body.x - center_x,
+            y=body.y - center_y,
+            vx=body.vx - center_vx,
+            vy=body.vy - center_vy,
+        )
         for body in bodies
+    ]
+
+
+def internal_energy(bodies: list[Body]) -> float:
+    kinetic = sum(
+        0.5 * body.mass * (body.vx**2 + body.vy**2) for body in to_center_of_mass_frame(bodies)
     )
     potential = -sum(
         first.mass * second.mass / math.hypot(first.x - second.x, first.y - second.y)
@@ -91,7 +105,7 @@ def is_acceptable(bodies: list[Body], seeding: SeedingConfig, keystream: Keystre
 
 def derive_bodies(seed: bytes, seeding: SeedingConfig, keystream: KeystreamConfig) -> list[Body]:
     for counter in range(seeding.max_attempts):
-        bodies = candidate_bodies(seed, seeding, counter)
+        bodies = to_center_of_mass_frame(candidate_bodies(seed, seeding, counter))
         if is_acceptable(bodies, seeding, keystream):
             return bodies
     raise ValueError(f'no acceptable config in {seeding.max_attempts} attempts')

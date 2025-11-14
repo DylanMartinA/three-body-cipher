@@ -13,6 +13,7 @@ from threebody.seeding import (
     internal_energy,
     is_acceptable,
     scale,
+    to_center_of_mass_frame,
     unit_floats,
 )
 from threebody.simulation import Body, build_simulation
@@ -122,3 +123,21 @@ def test_derive_bodies_gives_up_after_max_attempts() -> None:
     hopeless = replace(DEFAULT_SEEDING, velocity_range=(50.0, 60.0), max_attempts=3)
     with pytest.raises(ValueError, match='no acceptable config in 3 attempts'):
         derive_bodies(SEED, hopeless, DEFAULT_KEYSTREAM)
+
+
+def test_center_of_mass_frame_has_no_offset_or_momentum() -> None:
+    bodies = candidate_bodies(SEED, DEFAULT_SEEDING, 0)
+    shifted = to_center_of_mass_frame(bodies)
+    for field in ('x', 'y', 'vx', 'vy'):
+        weighted = sum(body.mass * getattr(body, field) for body in shifted)
+        assert weighted == pytest.approx(0.0, abs=1e-15)
+
+
+def test_center_of_mass_frame_keeps_relative_positions_velocities_and_energy() -> None:
+    bodies = candidate_bodies(SEED, DEFAULT_SEEDING, 0)
+    shifted = to_center_of_mass_frame(bodies)
+    for field in ('x', 'y', 'vx', 'vy'):
+        before = getattr(bodies[1], field) - getattr(bodies[0], field)
+        after = getattr(shifted[1], field) - getattr(shifted[0], field)
+        assert after == pytest.approx(before, rel=1e-12)
+    assert internal_energy(shifted) == pytest.approx(internal_energy(bodies), rel=1e-12)
