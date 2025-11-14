@@ -8,6 +8,7 @@ from threebody.presets import figure_eight, pythagorean
 from threebody.seeding import (
     DEFAULT_SEEDING,
     SEED_DOMAIN,
+    candidate_bodies,
     derive_bodies,
     internal_energy,
     is_acceptable,
@@ -20,14 +21,18 @@ SEED = bytes(range(32))
 
 
 def test_unit_floats_are_the_top_53_bits_of_each_shake_chunk() -> None:
-    stream = hashlib.shake_256(SEED_DOMAIN + SEED).digest(16)
+    stream = hashlib.shake_256(SEED_DOMAIN + (3).to_bytes(4, 'big') + SEED).digest(16)
     first = int.from_bytes(stream[:8], 'big') >> 11
     second = int.from_bytes(stream[8:], 'big') >> 11
-    assert unit_floats(SEED, 2) == [first / 2**53, second / 2**53]
+    assert unit_floats(SEED, 3, 2) == [first / 2**53, second / 2**53]
+
+
+def test_unit_floats_change_with_the_counter() -> None:
+    assert unit_floats(SEED, 0, 4) != unit_floats(SEED, 1, 4)
 
 
 def test_unit_floats_stay_in_the_half_open_unit_interval() -> None:
-    draws = unit_floats(SEED, 1000)
+    draws = unit_floats(SEED, 0, 1000)
     assert len(draws) == 1000
     assert all(0.0 <= draw < 1.0 for draw in draws)
 
@@ -35,7 +40,7 @@ def test_unit_floats_stay_in_the_half_open_unit_interval() -> None:
 @pytest.mark.parametrize('length', [0, 16, 31, 33])
 def test_unit_floats_reject_a_seed_of_the_wrong_length(length: int) -> None:
     with pytest.raises(ValueError, match='seed must be 32 bytes'):
-        unit_floats(bytes(length), 1)
+        unit_floats(bytes(length), 0, 1)
 
 
 def test_scale_maps_the_unit_interval_onto_the_range() -> None:
@@ -51,8 +56,8 @@ def test_derived_bodies_follow_the_draw_order() -> None:
         position_range=(0.0, 1.0),
         velocity_range=(0.0, 1.0),
     )
-    draws = unit_floats(SEED, 15)
-    bodies = derive_bodies(SEED, config)
+    draws = unit_floats(SEED, 0, 15)
+    bodies = candidate_bodies(SEED, config, 0)
     assert [
         value for body in bodies for value in (body.mass, body.x, body.y, body.vx, body.vy)
     ] == draws
@@ -64,7 +69,7 @@ def test_derived_bodies_stay_inside_the_public_ranges() -> None:
 
     for counter in range(50):
         seed = hashlib.sha256(counter.to_bytes(4, 'big')).digest()
-        for body in derive_bodies(seed, DEFAULT_SEEDING):
+        for body in candidate_bodies(seed, DEFAULT_SEEDING, 0):
             assert inside(body.mass, DEFAULT_SEEDING.mass_range)
             assert inside(body.x, DEFAULT_SEEDING.position_range)
             assert inside(body.y, DEFAULT_SEEDING.position_range)
@@ -110,3 +115,10 @@ def test_pythagorean_is_rejected_once_the_window_reaches_its_escape(
     # body 1 is first flagged at t = 60.7
     window = replace(DEFAULT_KEYSTREAM, warmup=warmup, duration=duration)
     assert is_acceptable(pythagorean(), DEFAULT_SEEDING, window) is acceptable
+
+
+def test_derive_bodies_gives_up_after_max_attempts() -> None:
+    # every candidate is unbound at these speeds
+    hopeless = replace(DEFAULT_SEEDING, velocity_range=(50.0, 60.0), max_attempts=3)
+    with pytest.raises(ValueError, match='no acceptable config in 3 attempts'):
+        derive_bodies(SEED, hopeless, DEFAULT_KEYSTREAM)
