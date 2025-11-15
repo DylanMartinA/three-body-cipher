@@ -1,3 +1,4 @@
+import functools
 import hashlib
 from dataclasses import replace
 
@@ -19,6 +20,14 @@ from threebody.seeding import (
 from threebody.simulation import Body, build_simulation
 
 SEED = bytes(range(32))
+# measured with the defaults: counters 0 to 3 each eject a body inside the window, 4 is kept
+REJECTED_FIRST = bytes(32)
+OTHER_SEED = hashlib.sha256(bytes([3])).digest()
+
+
+@functools.cache
+def accepted(seed: bytes) -> tuple[Body, ...]:
+    return tuple(derive_bodies(seed, DEFAULT_SEEDING, DEFAULT_KEYSTREAM))
 
 
 def test_unit_floats_are_the_top_53_bits_of_each_shake_chunk() -> None:
@@ -141,3 +150,31 @@ def test_center_of_mass_frame_keeps_relative_positions_velocities_and_energy() -
         after = getattr(shifted[1], field) - getattr(shifted[0], field)
         assert after == pytest.approx(before, rel=1e-12)
     assert internal_energy(shifted) == pytest.approx(internal_energy(bodies), rel=1e-12)
+
+
+def test_same_seed_gives_the_same_config() -> None:
+    first = derive_bodies(REJECTED_FIRST, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    assert derive_bodies(REJECTED_FIRST, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == first
+
+
+def test_different_seeds_give_different_configs() -> None:
+    assert accepted(REJECTED_FIRST) != accepted(OTHER_SEED)
+
+
+@pytest.mark.parametrize('seed', [REJECTED_FIRST, OTHER_SEED], ids=['zeros', 'sha256 of 3'])
+def test_accepted_configs_are_bound_and_centered_with_no_momentum(seed: bytes) -> None:
+    bodies = list(accepted(seed))
+    assert internal_energy(bodies) < 0.0
+    for field in ('x', 'y', 'vx', 'vy'):
+        weighted = sum(body.mass * getattr(body, field) for body in bodies)
+        assert weighted == pytest.approx(0.0, abs=1e-15)
+
+
+def test_rejected_candidates_are_regenerated_with_the_next_counter() -> None:
+    for counter in range(4):
+        candidate = to_center_of_mass_frame(
+            candidate_bodies(REJECTED_FIRST, DEFAULT_SEEDING, counter)
+        )
+        assert not is_acceptable(candidate, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    kept = to_center_of_mass_frame(candidate_bodies(REJECTED_FIRST, DEFAULT_SEEDING, 4))
+    assert list(accepted(REJECTED_FIRST)) == kept
