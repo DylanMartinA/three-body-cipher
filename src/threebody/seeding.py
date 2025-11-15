@@ -1,0 +1,111 @@
+import hashlib
+import itertools
+import math
+from dataclasses import dataclass, replace
+
+from threebody.encounters import escape_flags
+from threebody.keystream import KeystreamConfig, sampling_window
+from threebody.simulation import Body, run
+
+SEED_SIZE = 32
+SEED_DOMAIN = b'threebody seed expansion v1'
+DRAWS_PER_BODY = 5
+
+
+@dataclass(frozen=True)
+class SeedingConfig:
+    mass_range: tuple[float, float]
+    position_range: tuple[float, float]
+    velocity_range: tuple[float, float]
+    escape_distance: float
+    max_attempts: int
+
+
+DEFAULT_SEEDING = SeedingConfig(
+    mass_range=(0.5, 1.5),
+    position_range=(-1.0, 1.0),
+    velocity_range=(-0.5, 0.5),
+    escape_distance=5.0,
+    # measured: 87% of candidates rejected over 300 seeds with the default window, all for an
+    # escape, so running out of 256 attempts has a chance of about 3e-16
+    max_attempts=256,
+)
+
+
+def unit_floats(seed: bytes, counter: int, count: int) -> list[float]:
+    if len(seed) != SEED_SIZE:
+        raise ValueError(f'seed must be {SEED_SIZE} bytes')
+    stream = hashlib.shake_256(SEED_DOMAIN + counter.to_bytes(4, 'big') + seed).digest(8 * count)
+    # top 53 bits of each 8 byte chunk over 2**53, both exact, so every draw is in [0, 1)
+    return [
+        (int.from_bytes(stream[offset : offset + 8], 'big') >> 11) / 2.0**53
+        for offset in range(0, len(stream), 8)
+    ]
+
+
+def scale(unit: float, bounds: tuple[float, float]) -> float:
+    low, high = bounds
+    return low + (high - low) * unit
+
+
+def candidate_bodies(seed: bytes, config: SeedingConfig, counter: int) -> list[Body]:
+    units = unit_floats(seed, counter, 3 * DRAWS_PER_BODY)
+    bodies = []
+    for offset in range(0, len(units), DRAWS_PER_BODY):
+        mass, x, y, vx, vy = units[offset : offset + DRAWS_PER_BODY]
+        bodies.append(
+            Body(
+                mass=scale(mass, config.mass_range),
+                x=scale(x, config.position_range),
+                y=scale(y, config.position_range),
+                vx=scale(vx, config.velocity_range),
+                vy=scale(vy, config.velocity_range),
+            )
+        )
+    return bodies
+
+
+def to_center_of_mass_frame(bodies: list[Body]) -> list[Body]:
+    total_mass = sum(body.mass for body in bodies)
+    center_x = sum(body.mass * body.x for body in bodies) / total_mass
+    center_y = sum(body.mass * body.y for body in bodies) / total_mass
+    center_vx = sum(body.mass * body.vx for body in bodies) / total_mass
+    center_vy = sum(body.mass * body.vy for body in bodies) / total_mass
+    return [
+        replace(
+            body,
+            x=body.x - center_x,
+            y=body.y - center_y,
+            vx=body.vx - center_vx,
+            vy=body.vy - center_vy,
+        )
+        for body in bodies
+    ]
+
+
+def internal_energy(bodies: list[Body]) -> float:
+    kinetic = sum(
+        0.5 * body.mass * (body.vx**2 + body.vy**2) for body in to_center_of_mass_frame(bodies)
+    )
+    potential = -sum(
+        first.mass * second.mass / math.hypot(first.x - second.x, first.y - second.y)
+        for first, second in itertools.combinations(bodies, 2)
+    )
+    return kinetic + potential
+
+
+def is_acceptable(bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig) -> bool:
+    if internal_energy(bodies) >= 0.0:
+        return False
+    # the same run the keystream samples, since a run with other stops drifts away from it;
+    # an escape flag persists, so one raised during the warm-up still shows at the first sample
+    trajectory = run(bodies, sampling_window(keystream))
+    return not escape_flags(bodies, trajectory, seeding.escape_distance).any()
+
+
+def derive_bodies(seed: bytes, seeding: SeedingConfig, keystream: KeystreamConfig) -> list[Body]:
+    for counter in range(seeding.max_attempts):
+        bodies = to_center_of_mass_frame(candidate_bodies(seed, seeding, counter))
+        if is_acceptable(bodies, seeding, keystream):
+            return bodies
+    raise ValueError(f'no acceptable config in {seeding.max_attempts} attempts')
