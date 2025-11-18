@@ -1,5 +1,7 @@
 import hashlib
 import struct
+import subprocess
+import sys
 from dataclasses import replace
 
 import numpy as np
@@ -7,6 +9,7 @@ import pytest
 
 from threebody.chaos import perturb
 from threebody.keystream import (
+    DEFAULT_KEYSTREAM,
     HASH_DOMAIN,
     Extractor,
     KeystreamConfig,
@@ -20,7 +23,25 @@ from threebody.keystream import (
     state_vectors,
 )
 from threebody.presets import pythagorean
+from threebody.seeding import DEFAULT_SEEDING, derive_bodies
 from threebody.simulation import RunConfig, Trajectory, run
+
+GOLDEN_SEED = bytes(32)
+# recorded on macOS arm64 with Python 3.14.10, NumPy 2.5.4 and REBOUND 5.2.2. This only pins
+# this machine; whether other machines agree is for the evaluation to find out
+GOLDEN_FIRST_32 = {
+    'hashed': 'aa57e99675b0ea85bb8a37478f0ee95d311a1a79bb87a9cec846a7b993327a61',
+    'raw': '1ec9244be3ad7a1c5fa42d3229035ac7f9373f56415cf0c0f3bff89b0dd84a8d',
+}
+SEEDED_RUN = """
+from dataclasses import replace
+from threebody.keystream import DEFAULT_KEYSTREAM, keystream
+from threebody.seeding import DEFAULT_SEEDING, derive_bodies
+bodies = derive_bodies(bytes(32), DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+for extractor in ('hashed', 'raw'):
+    config = replace(DEFAULT_KEYSTREAM, extractor=extractor)
+    print(keystream(bodies, config, 256).hex())
+"""
 
 
 def config(
@@ -199,3 +220,28 @@ def test_keystream_fills_the_window_and_refuses_more(extractor: Extractor) -> No
     assert len(keystream(pythagorean(), short, capacity(short))) == capacity(short)
     with pytest.raises(ValueError, match='more than the'):
         keystream(pythagorean(), short, capacity(short) + 1)
+
+
+def seeded_keystreams(n: int) -> list[bytes]:
+    bodies = derive_bodies(GOLDEN_SEED, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    return [
+        keystream(bodies, replace(DEFAULT_KEYSTREAM, extractor=extractor), n)
+        for extractor in ('hashed', 'raw')
+    ]
+
+
+def test_seeded_keystream_matches_across_runs_in_one_process() -> None:
+    assert seeded_keystreams(256) == seeded_keystreams(256)
+
+
+def test_seeded_keystream_matches_in_a_fresh_interpreter() -> None:
+    fresh = subprocess.run(
+        [sys.executable, '-c', SEEDED_RUN], capture_output=True, text=True, check=True
+    )
+    assert fresh.stdout.split() == [stream.hex() for stream in seeded_keystreams(256)]
+
+
+def test_seeded_keystream_matches_the_golden_bytes() -> None:
+    hashed, raw = seeded_keystreams(32)
+    assert hashed.hex() == GOLDEN_FIRST_32['hashed']
+    assert raw.hex() == GOLDEN_FIRST_32['raw']
