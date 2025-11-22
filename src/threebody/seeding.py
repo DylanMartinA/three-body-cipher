@@ -27,7 +27,7 @@ DEFAULT_SEEDING = SeedingConfig(
     velocity_range=(-0.5, 0.5),
     escape_distance=5.0,
     # measured: 87% of candidates rejected over 300 seeds with the default window, all for an
-    # escape, so running out of 256 attempts has a chance of about 3e-16
+    # escape, so running out of 256 attempts has a chance of about 1e-15
     max_attempts=256,
 )
 
@@ -98,9 +98,13 @@ def is_acceptable(bodies: list[Body], seeding: SeedingConfig, keystream: Keystre
     if internal_energy(bodies) >= 0.0:
         return False
     # the same run the keystream samples, since a run with other stops drifts away from it;
-    # an escape flag persists, so one raised during the warm-up still shows at the first sample
+    # a body that escaped during the warm-up is still flagged at the first sample
     trajectory = run(bodies, sampling_window(keystream))
-    return not escape_flags(bodies, trajectory, seeding.escape_distance).any()
+    if escape_flags(bodies, trajectory, seeding.escape_distance).any():
+        return False
+    # nothing past the window can flag a body that is already leaving at the last sample but
+    # hasn't reached the escape distance yet, so there it counts at any distance
+    return not escape_flags(bodies, trajectory, 0.0)[-1].any()
 
 
 def derive_bodies(seed: bytes, seeding: SeedingConfig, keystream: KeystreamConfig) -> list[Body]:

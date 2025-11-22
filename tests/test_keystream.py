@@ -26,18 +26,20 @@ from threebody.presets import pythagorean
 from threebody.seeding import DEFAULT_SEEDING, derive_bodies
 from threebody.simulation import RunConfig, Trajectory, run
 
-GOLDEN_SEED = bytes(32)
+GOLDEN_SEED = hashlib.sha256(bytes([4])).digest()
 # recorded on macOS arm64 with Python 3.14.10, NumPy 2.5.4 and REBOUND 5.2.2. This only pins
 # this machine; whether other machines agree is for the evaluation to find out
 GOLDEN_FIRST_32 = {
-    'hashed': 'aa57e99675b0ea85bb8a37478f0ee95d311a1a79bb87a9cec846a7b993327a61',
-    'raw': '1ec9244be3ad7a1c5fa42d3229035ac7f9373f56415cf0c0f3bff89b0dd84a8d',
+    'hashed': '96ef606a5db3a5227a8ea88142d69b8e2f40cee801289423618df1700a821e53',
+    'raw': '88192982139b08ffe7e8c9261cdbf7e393e7da4ee6be55edbac4064b8c8d2e06',
 }
 SEEDED_RUN = """
+import hashlib
 from dataclasses import replace
 from threebody.keystream import DEFAULT_KEYSTREAM, keystream
 from threebody.seeding import DEFAULT_SEEDING, derive_bodies
-bodies = derive_bodies(bytes(32), DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+seed = hashlib.sha256(bytes([4])).digest()
+bodies = derive_bodies(seed, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
 for extractor in ('hashed', 'raw'):
     config = replace(DEFAULT_KEYSTREAM, extractor=extractor)
     print(keystream(bodies, config, 256).hex())

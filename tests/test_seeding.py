@@ -4,7 +4,8 @@ from dataclasses import replace
 
 import pytest
 
-from threebody.keystream import DEFAULT_KEYSTREAM
+from threebody.encounters import escape_flags
+from threebody.keystream import DEFAULT_KEYSTREAM, sampling_window
 from threebody.presets import figure_eight, pythagorean
 from threebody.seeding import (
     DEFAULT_SEEDING,
@@ -17,12 +18,15 @@ from threebody.seeding import (
     to_center_of_mass_frame,
     unit_floats,
 )
-from threebody.simulation import Body, build_simulation
+from threebody.simulation import Body, build_simulation, run
 
 SEED = bytes(range(32))
-# measured with the defaults: counters 0 to 3 each eject a body inside the window, 4 is kept
-REJECTED_FIRST = bytes(32)
-OTHER_SEED = hashlib.sha256(bytes([3])).digest()
+# measured with the defaults: counters 0 and 1 each eject a body inside the window, 2 is kept
+REJECTED_FIRST = hashlib.sha256(bytes([3])).digest()
+OTHER_SEED = hashlib.sha256(bytes([5])).digest()
+# counter 8 passed the window check alone: body 1 is leaving at the last sample, 3.7 from the
+# other two's center of mass, and crosses the escape distance 1.1 after the window ends
+LEAVING_SEED = bytes.fromhex('495f97767b88f5abd849891429320a3450126be13561a3a7501d5b18dda72b7c')
 
 
 @functools.cache
@@ -161,7 +165,7 @@ def test_different_seeds_give_different_configs() -> None:
     assert accepted(REJECTED_FIRST) != accepted(OTHER_SEED)
 
 
-@pytest.mark.parametrize('seed', [REJECTED_FIRST, OTHER_SEED], ids=['zeros', 'sha256 of 3'])
+@pytest.mark.parametrize('seed', [REJECTED_FIRST, OTHER_SEED], ids=['sha256 of 3', 'sha256 of 5'])
 def test_accepted_configs_are_bound_and_centered_with_no_momentum(seed: bytes) -> None:
     bodies = list(accepted(seed))
     assert internal_energy(bodies) < 0.0
@@ -171,10 +175,20 @@ def test_accepted_configs_are_bound_and_centered_with_no_momentum(seed: bytes) -
 
 
 def test_rejected_candidates_are_regenerated_with_the_next_counter() -> None:
-    for counter in range(4):
+    for counter in range(2):
         candidate = to_center_of_mass_frame(
             candidate_bodies(REJECTED_FIRST, DEFAULT_SEEDING, counter)
         )
         assert not is_acceptable(candidate, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
-    kept = to_center_of_mass_frame(candidate_bodies(REJECTED_FIRST, DEFAULT_SEEDING, 4))
+    kept = to_center_of_mass_frame(candidate_bodies(REJECTED_FIRST, DEFAULT_SEEDING, 2))
     assert list(accepted(REJECTED_FIRST)) == kept
+
+
+def test_rejects_a_body_already_leaving_at_the_end_of_the_window() -> None:
+    bodies = to_center_of_mass_frame(candidate_bodies(LEAVING_SEED, DEFAULT_SEEDING, 8))
+    window = sampling_window(DEFAULT_KEYSTREAM)
+    in_window = escape_flags(bodies, run(bodies, window), DEFAULT_SEEDING.escape_distance)
+    assert not in_window.any()
+    past = run(bodies, replace(window, duration=window.duration + 5.0))
+    assert escape_flags(bodies, past, DEFAULT_SEEDING.escape_distance)[-1, 0]
+    assert not is_acceptable(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
