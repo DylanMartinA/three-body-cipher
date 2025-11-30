@@ -31,6 +31,8 @@ with the dev dependencies, so start it from the project environment:
   trajectories and energy error.
 - `chaos.ipynb` compares nearby runs of both presets, with their separation, Lyapunov estimates,
   close encounters and the Pythagorean escape.
+- `keystream.ipynb` shows raw and hashed keystream output side by side, as bit images and byte
+  histograms, and what a one bit change in the seed does to each.
 
 Notebooks are committed with outputs cleared, and the tests check this. Clear them before
 committing:

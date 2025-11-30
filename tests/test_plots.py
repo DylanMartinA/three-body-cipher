@@ -2,9 +2,13 @@ import io
 
 import numpy as np
 from matplotlib.figure import Figure
+from matplotlib.patches import Rectangle
 
 from threebody.chaos import LyapunovEstimate
 from threebody.plots import (
+    bit_image,
+    plot_bit_images,
+    plot_byte_histograms,
     plot_energy_error,
     plot_lyapunov,
     plot_separation,
@@ -100,3 +104,29 @@ def test_plot_lyapunov_renders_with_agg() -> None:
     times = np.linspace(0.1, 2.0, 20)
     estimate = LyapunovEstimate(times=times, exponents=1.0 / times)
     assert render_png(plot_lyapunov(estimate)).startswith(b'\x89PNG')
+
+
+def test_bit_image_lays_bits_out_in_rows_and_drops_a_partial_row() -> None:
+    image = bit_image(bytes([0b1010_0000, 0b1111_0110]), row_bits=12)
+    np.testing.assert_array_equal(image, [[1, 0, 1, 0, 0, 0, 0, 0, 1, 1, 1, 1]])
+
+
+def test_plot_bit_images_shows_each_stream_in_its_own_panel() -> None:
+    streams = {'first': (bytes(range(30)), 24), 'second': (bytes(range(128)), 256)}
+    figure = plot_bit_images(streams, rows=3)
+    assert [axes.get_title() for axes in figure.axes] == ['first', 'second']
+    for axes, (stream, row_bits) in zip(figure.axes, streams.values(), strict=True):
+        (image,) = axes.get_images()
+        np.testing.assert_array_equal(image.get_array(), bit_image(stream, row_bits)[:3])
+    assert render_png(figure).startswith(b'\x89PNG')
+
+
+def test_plot_byte_histograms_counts_every_byte_value() -> None:
+    streams = {'first': bytes([0, 0, 255]), 'second': bytes(range(256)) * 2}
+    figure = plot_byte_histograms(streams)
+    for axes, stream in zip(figure.axes, streams.values(), strict=True):
+        heights = [bar.get_height() for bar in axes.patches if isinstance(bar, Rectangle)]
+        np.testing.assert_array_equal(heights, np.bincount(list(stream), minlength=256))
+        (uniform,) = axes.get_lines()
+        np.testing.assert_array_equal(uniform.get_ydata(), [len(stream) / 256] * 2)
+    assert render_png(figure).startswith(b'\x89PNG')

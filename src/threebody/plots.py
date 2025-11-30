@@ -11,12 +11,17 @@ SERIES_COLORS = ('#2a78d6', '#eb6834', '#1baf7a')
 # steps of one blue ramp checked as ordinal on white, darkest for the largest nudge
 NUDGE_COLORS = ('#104281', '#256abf', '#5598e7', '#86b6ef')
 GRID_COLOR = '#e6e6e3'
+REFERENCE_COLOR = '#6b6b66'
+
+
+def style(axes: Axes) -> None:
+    axes.grid(color=GRID_COLOR, linewidth=0.5)
+    axes.spines[['top', 'right']].set_visible(False)
 
 
 def styled_axes(figure: Figure) -> Axes:
     axes = figure.add_subplot()
-    axes.grid(color=GRID_COLOR, linewidth=0.5)
-    axes.spines[['top', 'right']].set_visible(False)
+    style(axes)
     return axes
 
 
@@ -80,4 +85,43 @@ def plot_lyapunov(estimate: LyapunovEstimate) -> Figure:
     axes.plot(estimate.times, estimate.exponents, color=SERIES_COLORS[0], linewidth=1.0)
     axes.set_xlabel('time')
     axes.set_ylabel('finite time lyapunov estimate')
+    return figure
+
+
+def bit_image(stream: bytes, row_bits: int) -> NDArray[np.uint8]:
+    bits = np.unpackbits(np.frombuffer(stream, dtype=np.uint8))
+    rows = len(bits) // row_bits
+    return bits[: rows * row_bits].reshape(rows, row_bits)
+
+
+def plot_bit_images(streams: dict[str, tuple[bytes, int]], rows: int) -> Figure:
+    figure = Figure(figsize=(10, 4), layout='constrained')
+    # panel widths follow the row widths so every bit is drawn as a square
+    widths = [row_bits for _, row_bits in streams.values()]
+    panels = figure.subplots(1, len(streams), squeeze=False, width_ratios=widths)[0]
+    for axes, (title, (stream, row_bits)) in zip(panels, streams.items(), strict=True):
+        axes.imshow(bit_image(stream, row_bits)[:rows], cmap='binary', interpolation='nearest')
+        axes.set_title(title)
+        axes.set_xlabel('bit within row')
+    figure.axes[0].set_ylabel('row')
+    return figure
+
+
+def plot_byte_histograms(streams: dict[str, bytes]) -> Figure:
+    figure = Figure(figsize=(10, 4), layout='constrained')
+    for axes, (title, stream) in zip(
+        figure.subplots(1, len(streams), sharey=True, squeeze=False)[0],
+        streams.items(),
+        strict=True,
+    ):
+        style(axes)
+        counts = np.bincount(np.frombuffer(stream, dtype=np.uint8), minlength=256)
+        axes.bar(np.arange(256), counts, width=1.0, color=SERIES_COLORS[0])
+        axes.axhline(
+            len(stream) / 256, color=REFERENCE_COLOR, linestyle='--', linewidth=1.0, label='uniform'
+        )
+        axes.set_title(title)
+        axes.set_xlabel('byte value')
+    figure.axes[0].set_ylabel('count')
+    figure.axes[0].legend(frameon=False, loc='upper right')
     return figure
