@@ -9,6 +9,7 @@ from threebody.keystream import DEFAULT_KEYSTREAM, sampling_window
 from threebody.presets import figure_eight, pythagorean
 from threebody.seeding import (
     DEFAULT_SEEDING,
+    NONCE_SIZE,
     SEED_DOMAIN,
     candidate_bodies,
     derive_bodies,
@@ -21,32 +22,39 @@ from threebody.seeding import (
 from threebody.simulation import Body, build_simulation, run
 
 SEED = bytes(range(32))
-# measured with the defaults: counters 0 and 1 each eject a body inside the window, 2 is kept
-REJECTED_FIRST = hashlib.sha256(bytes([3])).digest()
-OTHER_SEED = hashlib.sha256(bytes([5])).digest()
-# counter 8 passed the window check alone: body 1 is leaving at the last sample, 3.7 from the
-# other two's center of mass, and crosses the escape distance 1.1 after the window ends
-LEAVING_SEED = bytes.fromhex('495f97767b88f5abd849891429320a3450126be13561a3a7501d5b18dda72b7c')
+NONCE = bytes(NONCE_SIZE)
+# the seeds below were measured with the defaults and NONCE
+# counters 0 and 1 each eject a body inside the window, 2 is kept
+REJECTED_FIRST = hashlib.sha256(bytes([0])).digest()
+OTHER_SEED = hashlib.sha256(bytes([28])).digest()
+# counter 6 passed the window check alone: body 1 is leaving at the last sample, 2.35 from the
+# other two's center of mass, and crosses the escape distance 2.3 after the window ends
+LEAVING_SEED = hashlib.sha256(bytes([15])).digest()
 
 
 @functools.cache
-def accepted(seed: bytes) -> tuple[Body, ...]:
-    return tuple(derive_bodies(seed, DEFAULT_SEEDING, DEFAULT_KEYSTREAM))
+def accepted(seed: bytes, nonce: bytes = NONCE) -> tuple[Body, ...]:
+    return tuple(derive_bodies(seed, nonce, DEFAULT_SEEDING, DEFAULT_KEYSTREAM))
 
 
 def test_unit_floats_are_the_top_53_bits_of_each_shake_chunk() -> None:
-    stream = hashlib.shake_256(SEED_DOMAIN + (3).to_bytes(4, 'big') + SEED).digest(16)
+    stream = hashlib.shake_256(SEED_DOMAIN + (3).to_bytes(4, 'big') + NONCE + SEED).digest(16)
     first = int.from_bytes(stream[:8], 'big') >> 11
     second = int.from_bytes(stream[8:], 'big') >> 11
-    assert unit_floats(SEED, 3, 2) == [first / 2**53, second / 2**53]
+    assert unit_floats(SEED, NONCE, 3, 2) == [first / 2**53, second / 2**53]
 
 
 def test_unit_floats_change_with_the_counter() -> None:
-    assert unit_floats(SEED, 0, 4) != unit_floats(SEED, 1, 4)
+    assert unit_floats(SEED, NONCE, 0, 4) != unit_floats(SEED, NONCE, 1, 4)
+
+
+def test_unit_floats_change_with_the_nonce() -> None:
+    other_nonce = bytes(NONCE_SIZE - 1) + b'\x01'
+    assert unit_floats(SEED, NONCE, 0, 4) != unit_floats(SEED, other_nonce, 0, 4)
 
 
 def test_unit_floats_stay_in_the_half_open_unit_interval() -> None:
-    draws = unit_floats(SEED, 0, 1000)
+    draws = unit_floats(SEED, NONCE, 0, 1000)
     assert len(draws) == 1000
     assert all(0.0 <= draw < 1.0 for draw in draws)
 
@@ -54,7 +62,13 @@ def test_unit_floats_stay_in_the_half_open_unit_interval() -> None:
 @pytest.mark.parametrize('length', [0, 16, 31, 33])
 def test_unit_floats_reject_a_seed_of_the_wrong_length(length: int) -> None:
     with pytest.raises(ValueError, match='seed must be 32 bytes'):
-        unit_floats(bytes(length), 0, 1)
+        unit_floats(bytes(length), NONCE, 0, 1)
+
+
+@pytest.mark.parametrize('length', [0, 15, 17, 32])
+def test_unit_floats_reject_a_nonce_of_the_wrong_length(length: int) -> None:
+    with pytest.raises(ValueError, match='nonce must be 16 bytes'):
+        unit_floats(SEED, bytes(length), 0, 1)
 
 
 def test_scale_maps_the_unit_interval_onto_the_range() -> None:
@@ -70,8 +84,8 @@ def test_derived_bodies_follow_the_draw_order() -> None:
         position_range=(0.0, 1.0),
         velocity_range=(0.0, 1.0),
     )
-    draws = unit_floats(SEED, 0, 15)
-    bodies = candidate_bodies(SEED, config, 0)
+    draws = unit_floats(SEED, NONCE, 0, 15)
+    bodies = candidate_bodies(SEED, NONCE, config, 0)
     assert [
         value for body in bodies for value in (body.mass, body.x, body.y, body.vx, body.vy)
     ] == draws
@@ -83,7 +97,7 @@ def test_derived_bodies_stay_inside_the_public_ranges() -> None:
 
     for counter in range(50):
         seed = hashlib.sha256(counter.to_bytes(4, 'big')).digest()
-        for body in candidate_bodies(seed, DEFAULT_SEEDING, 0):
+        for body in candidate_bodies(seed, NONCE, DEFAULT_SEEDING, 0):
             assert inside(body.mass, DEFAULT_SEEDING.mass_range)
             assert inside(body.x, DEFAULT_SEEDING.position_range)
             assert inside(body.y, DEFAULT_SEEDING.position_range)
@@ -135,11 +149,11 @@ def test_derive_bodies_gives_up_after_max_attempts() -> None:
     # every candidate is unbound at these speeds
     hopeless = replace(DEFAULT_SEEDING, velocity_range=(50.0, 60.0), max_attempts=3)
     with pytest.raises(ValueError, match='no acceptable config in 3 attempts'):
-        derive_bodies(SEED, hopeless, DEFAULT_KEYSTREAM)
+        derive_bodies(SEED, NONCE, hopeless, DEFAULT_KEYSTREAM)
 
 
 def test_center_of_mass_frame_has_no_offset_or_momentum() -> None:
-    bodies = candidate_bodies(SEED, DEFAULT_SEEDING, 0)
+    bodies = candidate_bodies(SEED, NONCE, DEFAULT_SEEDING, 0)
     shifted = to_center_of_mass_frame(bodies)
     for field in ('x', 'y', 'vx', 'vy'):
         weighted = sum(body.mass * getattr(body, field) for body in shifted)
@@ -147,7 +161,7 @@ def test_center_of_mass_frame_has_no_offset_or_momentum() -> None:
 
 
 def test_center_of_mass_frame_keeps_relative_positions_velocities_and_energy() -> None:
-    bodies = candidate_bodies(SEED, DEFAULT_SEEDING, 0)
+    bodies = candidate_bodies(SEED, NONCE, DEFAULT_SEEDING, 0)
     shifted = to_center_of_mass_frame(bodies)
     for field in ('x', 'y', 'vx', 'vy'):
         before = getattr(bodies[1], field) - getattr(bodies[0], field)
@@ -157,15 +171,20 @@ def test_center_of_mass_frame_keeps_relative_positions_velocities_and_energy() -
 
 
 def test_same_seed_gives_the_same_config() -> None:
-    first = derive_bodies(REJECTED_FIRST, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
-    assert derive_bodies(REJECTED_FIRST, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == first
+    first = derive_bodies(REJECTED_FIRST, NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    assert derive_bodies(REJECTED_FIRST, NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == first
 
 
 def test_different_seeds_give_different_configs() -> None:
     assert accepted(REJECTED_FIRST) != accepted(OTHER_SEED)
 
 
-@pytest.mark.parametrize('seed', [REJECTED_FIRST, OTHER_SEED], ids=['sha256 of 3', 'sha256 of 5'])
+def test_different_nonces_give_different_configs() -> None:
+    other_nonce = bytes(NONCE_SIZE - 1) + b'\x05'
+    assert accepted(OTHER_SEED) != accepted(OTHER_SEED, other_nonce)
+
+
+@pytest.mark.parametrize('seed', [REJECTED_FIRST, OTHER_SEED], ids=['sha256 of 0', 'sha256 of 28'])
 def test_accepted_configs_are_bound_and_centered_with_no_momentum(seed: bytes) -> None:
     bodies = list(accepted(seed))
     assert internal_energy(bodies) < 0.0
@@ -177,15 +196,15 @@ def test_accepted_configs_are_bound_and_centered_with_no_momentum(seed: bytes) -
 def test_rejected_candidates_are_regenerated_with_the_next_counter() -> None:
     for counter in range(2):
         candidate = to_center_of_mass_frame(
-            candidate_bodies(REJECTED_FIRST, DEFAULT_SEEDING, counter)
+            candidate_bodies(REJECTED_FIRST, NONCE, DEFAULT_SEEDING, counter)
         )
         assert not is_acceptable(candidate, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
-    kept = to_center_of_mass_frame(candidate_bodies(REJECTED_FIRST, DEFAULT_SEEDING, 2))
+    kept = to_center_of_mass_frame(candidate_bodies(REJECTED_FIRST, NONCE, DEFAULT_SEEDING, 2))
     assert list(accepted(REJECTED_FIRST)) == kept
 
 
 def test_rejects_a_body_already_leaving_at_the_end_of_the_window() -> None:
-    bodies = to_center_of_mass_frame(candidate_bodies(LEAVING_SEED, DEFAULT_SEEDING, 8))
+    bodies = to_center_of_mass_frame(candidate_bodies(LEAVING_SEED, NONCE, DEFAULT_SEEDING, 6))
     window = sampling_window(DEFAULT_KEYSTREAM)
     in_window = escape_flags(bodies, run(bodies, window), DEFAULT_SEEDING.escape_distance)
     assert not in_window.any()
