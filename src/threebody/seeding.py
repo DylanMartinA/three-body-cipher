@@ -8,6 +8,7 @@ from threebody.keystream import KeystreamConfig, sampling_window
 from threebody.simulation import Body, run
 
 SEED_SIZE = 32
+NONCE_SIZE = 16
 SEED_DOMAIN = b'threebody seed expansion v1'
 DRAWS_PER_BODY = 5
 
@@ -32,10 +33,13 @@ DEFAULT_SEEDING = SeedingConfig(
 )
 
 
-def unit_floats(seed: bytes, counter: int, count: int) -> list[float]:
+def unit_floats(seed: bytes, nonce: bytes, counter: int, count: int) -> list[float]:
     if len(seed) != SEED_SIZE:
         raise ValueError(f'seed must be {SEED_SIZE} bytes')
-    stream = hashlib.shake_256(SEED_DOMAIN + counter.to_bytes(4, 'big') + seed).digest(8 * count)
+    if len(nonce) != NONCE_SIZE:
+        raise ValueError(f'nonce must be {NONCE_SIZE} bytes')
+    expansion_input = SEED_DOMAIN + counter.to_bytes(4, 'big') + nonce + seed
+    stream = hashlib.shake_256(expansion_input).digest(8 * count)
     # top 53 bits of each 8 byte chunk over 2**53, both exact, so every draw is in [0, 1)
     return [
         (int.from_bytes(stream[offset : offset + 8], 'big') >> 11) / 2.0**53
@@ -48,8 +52,8 @@ def scale(unit: float, bounds: tuple[float, float]) -> float:
     return low + (high - low) * unit
 
 
-def candidate_bodies(seed: bytes, config: SeedingConfig, counter: int) -> list[Body]:
-    units = unit_floats(seed, counter, 3 * DRAWS_PER_BODY)
+def candidate_bodies(seed: bytes, nonce: bytes, config: SeedingConfig, counter: int) -> list[Body]:
+    units = unit_floats(seed, nonce, counter, 3 * DRAWS_PER_BODY)
     bodies = []
     for offset in range(0, len(units), DRAWS_PER_BODY):
         mass, x, y, vx, vy = units[offset : offset + DRAWS_PER_BODY]
@@ -107,9 +111,11 @@ def is_acceptable(bodies: list[Body], seeding: SeedingConfig, keystream: Keystre
     return not escape_flags(bodies, trajectory, 0.0)[-1].any()
 
 
-def derive_bodies(seed: bytes, seeding: SeedingConfig, keystream: KeystreamConfig) -> list[Body]:
+def derive_bodies(
+    seed: bytes, nonce: bytes, seeding: SeedingConfig, keystream: KeystreamConfig
+) -> list[Body]:
     for counter in range(seeding.max_attempts):
-        bodies = to_center_of_mass_frame(candidate_bodies(seed, seeding, counter))
+        bodies = to_center_of_mass_frame(candidate_bodies(seed, nonce, seeding, counter))
         if is_acceptable(bodies, seeding, keystream):
             return bodies
     raise ValueError(f'no acceptable config in {seeding.max_attempts} attempts')

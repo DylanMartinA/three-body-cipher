@@ -23,23 +23,24 @@ from threebody.keystream import (
     state_vectors,
 )
 from threebody.presets import pythagorean
-from threebody.seeding import DEFAULT_SEEDING, derive_bodies
+from threebody.seeding import DEFAULT_SEEDING, NONCE_SIZE, derive_bodies
 from threebody.simulation import RunConfig, Trajectory, run
 
-GOLDEN_SEED = hashlib.sha256(bytes([4])).digest()
+GOLDEN_SEED = hashlib.sha256(bytes([34])).digest()
+GOLDEN_NONCE = bytes(NONCE_SIZE)
 # recorded on macOS arm64 with Python 3.14.10, NumPy 2.5.4 and REBOUND 5.2.2. This only pins
 # this machine; whether other machines agree is for the evaluation to find out
 GOLDEN_FIRST_32 = {
-    'hashed': '96ef606a5db3a5227a8ea88142d69b8e2f40cee801289423618df1700a821e53',
-    'raw': '88192982139b08ffe7e8c9261cdbf7e393e7da4ee6be55edbac4064b8c8d2e06',
+    'hashed': '7fe442ef7d428f21707c91b286ce07af7b8ad2fff0560c6fea7d751e963936bb',
+    'raw': '6a16ee1d97267af95aef3ecb9d81c605572a8d3262f9cd0927bcf00f0cac4f34',
 }
 SEEDED_RUN = """
 import hashlib
 from dataclasses import replace
 from threebody.keystream import DEFAULT_KEYSTREAM, keystream
 from threebody.seeding import DEFAULT_SEEDING, derive_bodies
-seed = hashlib.sha256(bytes([4])).digest()
-bodies = derive_bodies(seed, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+seed = hashlib.sha256(bytes([34])).digest()
+bodies = derive_bodies(seed, bytes(16), DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
 for extractor in ('hashed', 'raw'):
     config = replace(DEFAULT_KEYSTREAM, extractor=extractor)
     print(keystream(bodies, config, 256).hex())
@@ -225,7 +226,7 @@ def test_keystream_fills_the_window_and_refuses_more(extractor: Extractor) -> No
 
 
 def seeded_keystreams(n: int) -> list[bytes]:
-    bodies = derive_bodies(GOLDEN_SEED, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    bodies = derive_bodies(GOLDEN_SEED, GOLDEN_NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
     return [
         keystream(bodies, replace(DEFAULT_KEYSTREAM, extractor=extractor), n)
         for extractor in ('hashed', 'raw')
