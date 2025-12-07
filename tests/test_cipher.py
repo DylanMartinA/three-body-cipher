@@ -10,6 +10,8 @@ from threebody.seeding import DEFAULT_SEEDING, NONCE_SIZE
 SEED = bytes(range(32))
 NONCE = bytes(NONCE_SIZE)
 OTHER_NONCE = bytes(NONCE_SIZE - 1) + b'\x01'
+OTHER_SEED = bytes(range(1, 33))
+MESSAGE = ('Meet at the old bridge at noon. ' * 9).encode('utf-8')
 TEXTS = ['', 'x', 'Meet at the old bridge at noon.', 'déjà vu, a naïve café owner']
 
 
@@ -21,6 +23,17 @@ def params(extractor: Extractor = 'hashed') -> PublicParams:
 
 def cap(extractor: Extractor) -> int:
     return capacity(params(extractor).keystream)
+
+
+def xor(first: bytes, second: bytes) -> bytes:
+    return bytes(
+        first_byte ^ second_byte for first_byte, second_byte in zip(first, second, strict=True)
+    )
+
+
+def keystream_for(seed: bytes, nonce: bytes, extractor: Extractor) -> bytes:
+    # xor with zeros hands back the keystream itself
+    return xor_keystream(seed, nonce, bytes(len(MESSAGE)), params(extractor))
 
 
 def round_trip(plaintext: bytes, extractor: Extractor = 'hashed') -> bytes:
@@ -96,3 +109,33 @@ def test_decrypt_refuses_a_ciphertext_over_the_cap() -> None:
 def test_decrypt_refuses_a_ciphertext_shorter_than_the_nonce(length: int) -> None:
     with pytest.raises(ValueError, match='shorter than the 16 byte nonce'):
         decrypt(SEED, bytes(length), params())
+
+
+@pytest.mark.parametrize('extractor', ['hashed', 'raw'])
+def test_wrong_seed_gives_other_bytes_without_an_error(
+    extractor: Extractor,
+) -> None:
+    ciphertext = encrypt(SEED, NONCE, MESSAGE, params(extractor))
+    wrong = decrypt(OTHER_SEED, ciphertext, params(extractor))
+    assert len(wrong) == len(MESSAGE)
+    assert wrong != MESSAGE
+    # what comes back is the message under both keystreams, which xor has no way to notice
+    both = xor(keystream_for(SEED, NONCE, extractor), keystream_for(OTHER_SEED, NONCE, extractor))
+    assert wrong == xor(MESSAGE, both)
+    with pytest.raises(UnicodeDecodeError):
+        wrong.decode('utf-8')
+
+
+@pytest.mark.parametrize('extractor', ['hashed', 'raw'])
+def test_wrong_nonce_gives_other_bytes_without_an_error(
+    extractor: Extractor,
+) -> None:
+    ciphertext = encrypt(SEED, NONCE, MESSAGE, params(extractor))
+    flipped_nonce = bytes([NONCE[0] ^ 1]) + NONCE[1:]
+    wrong = decrypt(SEED, flipped_nonce + ciphertext[NONCE_SIZE:], params(extractor))
+    assert len(wrong) == len(MESSAGE)
+    assert wrong != MESSAGE
+    both = xor(keystream_for(SEED, NONCE, extractor), keystream_for(SEED, flipped_nonce, extractor))
+    assert wrong == xor(MESSAGE, both)
+    with pytest.raises(UnicodeDecodeError):
+        wrong.decode('utf-8')
