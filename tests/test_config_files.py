@@ -63,3 +63,11 @@ def test_load_seed_errors_never_quote_the_file(tmp_path: Path, text: str) -> Non
     with pytest.raises(ValueError) as error:
         load_seed(write(tmp_path, 'seed.hex', text))
     assert SEED_HEX[:8] not in str(error.value)
+
+
+def test_load_seed_errors_never_quote_a_byte_of_a_binary_file(tmp_path: Path) -> None:
+    path = tmp_path / 'seed.bin'
+    path.write_bytes(bytes(range(0xA3, 0xA3 + 32)))
+    with pytest.raises(ValueError) as error:
+        load_seed(path)
+    assert str(error.value) == 'seed file must hold 32 bytes as hex'
