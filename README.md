@@ -33,6 +33,8 @@ with the dev dependencies, so start it from the project environment:
   close encounters and the Pythagorean escape.
 - `keystream.ipynb` shows raw and hashed keystream output side by side, as bit images and byte
   histograms, and what a one bit change in the seed does to each.
+- `cipher.ipynb` encrypts a sample message with a fixed demo seed and nonce, with the orbit they
+  derive and the ciphertext as hex, then decrypts it and shows what a wrong key gives.
 
 Notebooks are committed with outputs cleared, and the tests check this. Clear them before
 committing:
