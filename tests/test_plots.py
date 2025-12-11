@@ -1,14 +1,18 @@
 import io
+from dataclasses import replace
 
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
 from threebody.chaos import LyapunovEstimate
+from threebody.config_files import DEFAULT_PARAMS
+from threebody.keystream import DEFAULT_KEYSTREAM, sampling_window
 from threebody.plots import (
     bit_image,
     plot_bit_images,
     plot_byte_histograms,
+    plot_derived_orbit,
     plot_energy_error,
     plot_lyapunov,
     plot_separation,
@@ -16,7 +20,15 @@ from threebody.plots import (
     plot_trajectory,
 )
 from threebody.presets import figure_eight, pythagorean
+from threebody.seeding import NONCE_SIZE, derive_bodies
 from threebody.simulation import RunConfig, relative_energy_error, run
+
+SEED = bytes(range(32))
+NONCE = bytes(NONCE_SIZE)
+# a short window derives in milliseconds
+SHORT_PARAMS = replace(
+    DEFAULT_PARAMS, keystream=replace(DEFAULT_KEYSTREAM, warmup=1.0, duration=2.0)
+)
 
 
 def render_png(figure: Figure) -> bytes:
@@ -39,6 +51,22 @@ def test_plot_trajectory_draws_a_path_per_body() -> None:
 def test_plot_trajectory_renders_with_agg() -> None:
     trajectory = run(figure_eight(), RunConfig(duration=1.0, sample_interval=0.1))
     assert render_png(plot_trajectory(trajectory)).startswith(b'\x89PNG')
+
+
+def test_plot_derived_orbit_draws_the_window_the_keystream_samples() -> None:
+    bodies = derive_bodies(SEED, NONCE, SHORT_PARAMS.seeding, SHORT_PARAMS.keystream)
+    window = run(bodies, sampling_window(SHORT_PARAMS.keystream))
+    (axes,) = plot_derived_orbit(SEED, NONCE, SHORT_PARAMS).axes
+    lines = axes.get_lines()
+    paths = [line for line in lines if str(line.get_label()).startswith('body')]
+    starts = [line for line in lines if line not in paths]
+    for body, (path, start) in enumerate(zip(paths, starts, strict=True)):
+        np.testing.assert_array_equal(path.get_xydata(), window.positions[:, body])
+        np.testing.assert_array_equal(start.get_xydata(), window.positions[:1, body])
+
+
+def test_plot_derived_orbit_renders_with_agg() -> None:
+    assert render_png(plot_derived_orbit(SEED, NONCE, SHORT_PARAMS)).startswith(b'\x89PNG')
 
 
 def test_plot_energy_error_draws_error_against_time_on_a_log_scale() -> None:

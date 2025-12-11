@@ -4,7 +4,10 @@ from matplotlib.figure import Figure
 from numpy.typing import NDArray
 
 from threebody.chaos import LyapunovEstimate
-from threebody.simulation import Trajectory, relative_energy_error
+from threebody.config_files import PublicParams
+from threebody.keystream import sampling_window
+from threebody.seeding import derive_bodies
+from threebody.simulation import Trajectory, relative_energy_error, run
 
 # first three slots of a categorical palette checked for colorblind separation
 SERIES_COLORS = ('#2a78d6', '#eb6834', '#1baf7a')
@@ -39,6 +42,13 @@ def plot_trajectory(trajectory: Trajectory) -> Figure:
     axes.set_ylabel('y')
     figure.legend(loc='outside right upper', frameon=False)
     return figure
+
+
+def plot_derived_orbit(seed: bytes, nonce: bytes, params: PublicParams) -> Figure:
+    bodies = derive_bodies(seed, nonce, params.seeding, params.keystream)
+    # the run the keystream samples, which starts after the warm-up; drawing the warm-up too
+    # would add stops, and those change the orbit
+    return plot_trajectory(run(bodies, sampling_window(params.keystream)))
 
 
 def plot_energy_error(trajectory: Trajectory) -> Figure:
