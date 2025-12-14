@@ -12,7 +12,7 @@ from threebody.plots import (
     bit_image,
     plot_bit_images,
     plot_byte_histograms,
-    plot_derived_orbit,
+    plot_derived_orbits,
     plot_energy_error,
     plot_lyapunov,
     plot_separation,
@@ -25,6 +25,7 @@ from threebody.simulation import RunConfig, relative_energy_error, run
 
 SEED = bytes(range(32))
 NONCE = bytes(NONCE_SIZE)
+OTHER_NONCE = bytes(NONCE_SIZE - 1) + b'\x01'
 # a short window derives in milliseconds
 SHORT_PARAMS = replace(
     DEFAULT_PARAMS, keystream=replace(DEFAULT_KEYSTREAM, warmup=1.0, duration=2.0)
@@ -53,20 +54,30 @@ def test_plot_trajectory_renders_with_agg() -> None:
     assert render_png(plot_trajectory(trajectory)).startswith(b'\x89PNG')
 
 
-def test_plot_derived_orbit_draws_the_window_the_keystream_samples() -> None:
-    bodies = derive_bodies(SEED, NONCE, SHORT_PARAMS.seeding, SHORT_PARAMS.keystream)
-    window = run(bodies, sampling_window(SHORT_PARAMS.keystream))
-    (axes,) = plot_derived_orbit(SEED, NONCE, SHORT_PARAMS).axes
-    lines = axes.get_lines()
-    paths = [line for line in lines if str(line.get_label()).startswith('body')]
-    starts = [line for line in lines if line not in paths]
-    for body, (path, start) in enumerate(zip(paths, starts, strict=True)):
-        np.testing.assert_array_equal(path.get_xydata(), window.positions[:, body])
-        np.testing.assert_array_equal(start.get_xydata(), window.positions[:1, body])
+def test_plot_derived_orbits_draws_the_window_each_seed_and_nonce_derive() -> None:
+    orbits = {'first': (SEED, NONCE), 'second': (SEED, OTHER_NONCE)}
+    figure = plot_derived_orbits(orbits, SHORT_PARAMS)
+    assert [axes.get_title() for axes in figure.axes] == ['first', 'second']
+    for axes, (seed, nonce) in zip(figure.axes, orbits.values(), strict=True):
+        bodies = derive_bodies(seed, nonce, SHORT_PARAMS.seeding, SHORT_PARAMS.keystream)
+        window = run(bodies, sampling_window(SHORT_PARAMS.keystream))
+        lines = axes.get_lines()
+        paths = [line for line in lines if str(line.get_label()).startswith('body')]
+        starts = [line for line in lines if line not in paths]
+        for body, (path, start) in enumerate(zip(paths, starts, strict=True)):
+            np.testing.assert_array_equal(path.get_xydata(), window.positions[:, body])
+            np.testing.assert_array_equal(start.get_xydata(), window.positions[:1, body])
 
 
-def test_plot_derived_orbit_renders_with_agg() -> None:
-    assert render_png(plot_derived_orbit(SEED, NONCE, SHORT_PARAMS)).startswith(b'\x89PNG')
+def test_plot_derived_orbits_has_one_legend_entry_per_body() -> None:
+    orbits = {'first': (SEED, NONCE), 'second': (SEED, OTHER_NONCE)}
+    (legend,) = plot_derived_orbits(orbits, SHORT_PARAMS).legends
+    assert [text.get_text() for text in legend.get_texts()] == ['body 1', 'body 2', 'body 3']
+
+
+def test_plot_derived_orbits_renders_with_agg() -> None:
+    figure = plot_derived_orbits({'only': (SEED, NONCE)}, SHORT_PARAMS)
+    assert render_png(figure).startswith(b'\x89PNG')
 
 
 def test_plot_energy_error_draws_error_against_time_on_a_log_scale() -> None:

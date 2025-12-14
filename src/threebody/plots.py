@@ -28,9 +28,7 @@ def styled_axes(figure: Figure) -> Axes:
     return axes
 
 
-def plot_trajectory(trajectory: Trajectory) -> Figure:
-    figure = Figure(layout='constrained')
-    axes = styled_axes(figure)
+def draw_trajectory(axes: Axes, trajectory: Trajectory) -> None:
     for body, color in enumerate(SERIES_COLORS):
         x = trajectory.positions[:, body, 0]
         y = trajectory.positions[:, body, 1]
@@ -40,15 +38,28 @@ def plot_trajectory(trajectory: Trajectory) -> Figure:
     axes.set_aspect('equal', adjustable='datalim')
     axes.set_xlabel('x')
     axes.set_ylabel('y')
+
+
+def plot_trajectory(trajectory: Trajectory) -> Figure:
+    figure = Figure(layout='constrained')
+    draw_trajectory(styled_axes(figure), trajectory)
     figure.legend(loc='outside right upper', frameon=False)
     return figure
 
 
-def plot_derived_orbit(seed: bytes, nonce: bytes, params: PublicParams) -> Figure:
-    bodies = derive_bodies(seed, nonce, params.seeding, params.keystream)
-    # the run the keystream samples, which starts after the warm-up; drawing the warm-up too
-    # would add stops, and those change the orbit
-    return plot_trajectory(run(bodies, sampling_window(params.keystream)))
+def plot_derived_orbits(orbits: dict[str, tuple[bytes, bytes]], params: PublicParams) -> Figure:
+    figure = Figure(figsize=(4.5 * len(orbits) + 1.5, 4.5), layout='constrained')
+    panels = figure.subplots(1, len(orbits), squeeze=False)[0]
+    for axes, (title, (seed, nonce)) in zip(panels, orbits.items(), strict=True):
+        bodies = derive_bodies(seed, nonce, params.seeding, params.keystream)
+        style(axes)
+        # the run the keystream samples, which starts after the warm-up; drawing the warm-up too
+        # would add stops, and those change the orbit
+        draw_trajectory(axes, run(bodies, sampling_window(params.keystream)))
+        axes.set_title(title)
+    # every panel has the same three bodies, so one panel's handles cover the legend
+    figure.legend(*panels[0].get_legend_handles_labels(), loc='outside right upper', frameon=False)
+    return figure
 
 
 def plot_energy_error(trajectory: Trajectory) -> Figure:
