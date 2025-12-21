@@ -1,7 +1,8 @@
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
-from threebody.analysis import byte_chi_square, byte_histogram
+from threebody.analysis import byte_chi_square, byte_histogram, monobit, runs, stream_bits
 
 
 def test_byte_histogram_counts_every_value() -> None:
@@ -42,3 +43,59 @@ def test_chi_square_rejects_a_single_repeated_byte() -> None:
     result = byte_chi_square(bytes(256))
     assert result.statistic == 65280.0
     assert result.p_value < 1e-100
+
+
+def bits_of(text: str) -> NDArray[np.uint8]:
+    return np.array([int(char) for char in text], dtype=np.uint8)
+
+
+# the worked examples in NIST SP 800-22 rev 1a; the long one is the first 100 bits of pi
+NIST_SHORT_MONOBIT = '1011010101'
+NIST_SHORT_RUNS = '1001101011'
+NIST_PI_100 = (
+    '11001001000011111101101010100010001000010110100011'
+    '00001000110100110001001100011001100010100010111000'
+)
+
+
+def test_stream_bits_unpacks_most_significant_bit_first() -> None:
+    np.testing.assert_array_equal(
+        stream_bits(bytes([0b1000_0001, 0x0F])), bits_of('1000000100001111')
+    )
+
+
+def test_monobit_matches_the_nist_short_example() -> None:
+    result = monobit(bits_of(NIST_SHORT_MONOBIT))
+    assert result.statistic == pytest.approx(0.632455532)
+    assert result.p_value == pytest.approx(0.527089, abs=1e-6)
+
+
+def test_monobit_matches_the_nist_pi_example() -> None:
+    result = monobit(bits_of(NIST_PI_100))
+    assert result.statistic == pytest.approx(1.6)
+    assert result.p_value == pytest.approx(0.109599, abs=1e-6)
+
+
+def test_monobit_of_balanced_bits_is_one() -> None:
+    assert monobit(bits_of('0110')).p_value == 1.0
+
+
+def test_runs_matches_the_nist_short_example() -> None:
+    result = runs(bits_of(NIST_SHORT_RUNS))
+    assert result.statistic == 7
+    assert result.p_value == pytest.approx(0.147232, abs=1e-6)
+
+
+def test_runs_matches_the_nist_pi_example() -> None:
+    result = runs(bits_of(NIST_PI_100))
+    assert result.statistic == 52
+    assert result.p_value == pytest.approx(0.500798, abs=1e-6)
+
+
+def test_runs_fails_outright_when_the_ones_are_too_far_off_half() -> None:
+    # 7 ones in 10 is 0.2 off half, and the cutoff is 2 / sqrt(10), about 0.63, so this one runs
+    assert runs(bits_of('1110111010')).p_value > 0.0
+    # 90 ones in 100 is 0.4 off half against a cutoff of 0.2
+    result = runs(bits_of('1' * 90 + '0' * 10))
+    assert result.statistic == 2
+    assert result.p_value == 0.0
