@@ -99,6 +99,13 @@ def capacity(config: KeystreamConfig) -> int:
     return len(sample_times(sampling_window(config))) * bits_per_sample(config) // 8
 
 
+def keystream_from_run(trajectory: Trajectory, config: KeystreamConfig) -> bytes:
+    quantized = quantize(state_vectors(trajectory), config)
+    if config.extractor == 'raw':
+        return extract_raw(quantized, config)
+    return extract_hashed(quantized)
+
+
 def keystream(bodies: list[Body], config: KeystreamConfig, n: int) -> bytes:
     # validation only covers the window, so nothing past it can be trusted
     if n > capacity(config):
@@ -112,7 +119,4 @@ def keystream(bodies: list[Body], config: KeystreamConfig, n: int) -> bytes:
         sample_interval=config.sample_interval,
         warmup=config.warmup,
     )
-    quantized = quantize(state_vectors(run(bodies, sampling)), config)
-    if config.extractor == 'raw':
-        return extract_raw(quantized, config)[:n]
-    return extract_hashed(quantized)[:n]
+    return keystream_from_run(run(bodies, sampling), config)[:n]

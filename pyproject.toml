@@ -10,6 +10,7 @@ dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "rebound>=5.2.2",
+    "scipy>=1.18.1",
 ]
 
 [project.scripts]
@@ -47,6 +48,10 @@ untyped_calls_exclude = ["nbformat"]
 
 [[tool.mypy.overrides]]
 module = ["rebound", "rebound.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["scipy", "scipy.*"]
 ignore_missing_imports = true
 
 [tool.pytest]
