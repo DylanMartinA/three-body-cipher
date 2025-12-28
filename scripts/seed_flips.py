@@ -29,7 +29,7 @@ FLIPPED_BITS = list(range(0, 256, 32))
 
 
 def streams_for(bodies: list[Body]) -> dict[str, bytes]:
-    return window_keystreams(run(bodies, sampling_window(DEFAULT_KEYSTREAM)))
+    return window_keystreams(run(bodies, sampling_window(DEFAULT_KEYSTREAM)), DEFAULT_KEYSTREAM)
 
 
 def main() -> None:

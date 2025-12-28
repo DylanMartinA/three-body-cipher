@@ -3,14 +3,16 @@ import json
 import math
 import platform
 import re
+from collections.abc import Mapping
 from dataclasses import astuple, dataclass, replace
+from typing import get_args
 
 import numpy as np
 import rebound
 from numpy.typing import NDArray
 from scipy.stats import chi2
 
-from threebody.keystream import DEFAULT_KEYSTREAM, keystream_from_run
+from threebody.keystream import DEFAULT_KEYSTREAM, Extractor, KeystreamConfig, keystream_from_run
 from threebody.seeding import (
     DEFAULT_SEEDING,
     NONCE_SIZE,
@@ -138,10 +140,10 @@ def energy_drift(bodies: list[Body], trajectory: Trajectory) -> float:
     return float(np.abs((trajectory.energies - initial) / initial).max())
 
 
-def window_keystreams(trajectory: Trajectory) -> dict[str, bytes]:
+def window_keystreams(trajectory: Trajectory, config: KeystreamConfig) -> dict[str, bytes]:
     return {
-        extractor: keystream_from_run(trajectory, config)
-        for extractor, config in EXTRACTOR_CONFIGS.items()
+        extractor: keystream_from_run(trajectory, replace(config, extractor=extractor))
+        for extractor in get_args(Extractor)
     }
 
 
@@ -180,7 +182,7 @@ def environment() -> dict[str, str]:
     }
 
 
-def results_json(report: dict[str, object]) -> str:
+def results_json(report: Mapping[str, object]) -> str:
     text = json.dumps(report, indent=2)
     # each list of plain values goes on one line, so a results file reads as rows, not a column
     return re.sub(r'\[[^\[\]{}]*\]', lambda match: json.dumps(json.loads(match[0])), text) + '\n'

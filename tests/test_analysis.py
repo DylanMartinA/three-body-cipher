@@ -268,9 +268,11 @@ def test_results_json_puts_each_list_on_one_line() -> None:
 
 def test_window_keystreams_are_both_extractors_over_the_whole_window() -> None:
     bodies = derive_bodies(bytes(32), EVALUATION_NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
-    streams = window_keystreams(run(bodies, sampling_window(DEFAULT_KEYSTREAM)))
+    window = replace(DEFAULT_KEYSTREAM, warmup=2.0, duration=5.0)
+    streams = window_keystreams(run(bodies, sampling_window(window)), window)
+    assert set(streams) == {'raw', 'hashed'}
     for extractor in ('raw', 'hashed'):
-        config = replace(DEFAULT_KEYSTREAM, extractor=extractor)
+        config = replace(window, extractor=extractor)
         assert streams[extractor] == keystream(bodies, config, capacity(config))
 
 
