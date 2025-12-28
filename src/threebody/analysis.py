@@ -53,3 +53,15 @@ def autocorrelation(bits: NDArray[np.uint8], lag: int) -> StatResult:
     differing = int(np.count_nonzero(bits[lag:] != bits[:-lag]))
     statistic = 2 * (differing - compared / 2) / math.sqrt(compared)
     return StatResult(statistic=statistic, p_value=math.erfc(abs(statistic) / math.sqrt(2)))
+
+
+def stat_battery(stream: bytes, lags: list[int]) -> dict[str, StatResult]:
+    bits = stream_bits(stream)
+    results = {
+        'chi-square': byte_chi_square(stream),
+        'monobit': monobit(bits),
+        'runs': runs(bits),
+    }
+    for lag in lags:
+        results[f'autocorrelation {lag}'] = autocorrelation(bits, lag)
+    return results

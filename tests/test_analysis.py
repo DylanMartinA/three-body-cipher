@@ -1,3 +1,5 @@
+import hashlib
+
 import numpy as np
 import pytest
 from numpy.typing import NDArray
@@ -8,6 +10,7 @@ from threebody.analysis import (
     byte_histogram,
     monobit,
     runs,
+    stat_battery,
     stream_bits,
 )
 
@@ -128,3 +131,57 @@ def test_autocorrelation_sign_follows_agreement() -> None:
     assert autocorrelation(bits, 4).statistic == pytest.approx(-np.sqrt(252))
     assert autocorrelation(bits, 2).p_value < 1e-50
     assert autocorrelation(bits, 4).p_value < 1e-50
+
+
+SMALL_LAGS = list(range(1, 17))
+# known-good random input, a fixed draw so the test is deterministic
+REFERENCE = hashlib.shake_256(b'threebody stats reference').digest(8192)
+
+
+def battery_p_values(stream: bytes) -> dict[str, float]:
+    return {name: result.p_value for name, result in stat_battery(stream, SMALL_LAGS).items()}
+
+
+def test_battery_runs_every_test_once() -> None:
+    names = list(stat_battery(REFERENCE, [1, 120]))
+    assert names == ['chi-square', 'monobit', 'runs', 'autocorrelation 1', 'autocorrelation 120']
+
+
+def test_battery_matches_the_tests_run_one_by_one() -> None:
+    battery = stat_battery(REFERENCE, [3])
+    bits = stream_bits(REFERENCE)
+    assert battery['chi-square'] == byte_chi_square(REFERENCE)
+    assert battery['monobit'] == monobit(bits)
+    assert battery['runs'] == runs(bits)
+    assert battery['autocorrelation 3'] == autocorrelation(bits, 3)
+
+
+def test_shake_reference_passes_every_test() -> None:
+    p_values = battery_p_values(REFERENCE)
+    # a single good stream fails each test at 0.01 about 1 time in 100, and with 19 tests one
+    # miss is likely; this draw has lag 12 at 0.0074, so the bar for one stream is 0.001
+    assert min(p_values.values()) > 0.001
+
+
+@pytest.mark.parametrize('constant', [0x00, 0xFF], ids=['zeros', 'ones'])
+def test_constant_input_fails_every_test(constant: int) -> None:
+    p_values = battery_p_values(bytes([constant]) * 8192)
+    assert max(p_values.values()) < 1e-10
+
+
+def test_alternating_bits_fool_only_monobit() -> None:
+    p_values = battery_p_values(b'\x55' * 8192)
+    # exactly half ones, so monobit sees a perfect stream
+    assert p_values.pop('monobit') == 1.0
+    assert max(p_values.values()) < 1e-10
+
+
+def test_byte_counter_is_caught_only_at_whole_byte_lags() -> None:
+    p_values = battery_p_values(bytes(range(256)) * 32)
+    # every value equally often and every bit position balanced over the cycle
+    assert p_values['chi-square'] == 1.0
+    assert p_values['monobit'] == 1.0
+    # neighboring bytes differ in a few low bits, so bits 8 and 16 apart mostly agree
+    assert p_values.pop('autocorrelation 8') < 1e-10
+    assert p_values.pop('autocorrelation 16') < 1e-10
+    assert min(p_values.values()) > 0.9
