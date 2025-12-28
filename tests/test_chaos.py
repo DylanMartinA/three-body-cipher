@@ -6,7 +6,7 @@ import pytest
 
 from threebody.chaos import lyapunov_estimate, perturb, phase_space_separation, run_twins
 from threebody.presets import figure_eight, pythagorean
-from threebody.simulation import Body, RunConfig, Trajectory, build_simulation
+from threebody.simulation import Body, RunConfig, Trajectory, build_simulation, run
 
 SAME_RUN = RunConfig(duration=70.0, sample_interval=0.1)
 # well above the ias15 error at the t = 15.83 encounter, about 1e-10
@@ -110,6 +110,22 @@ def test_lyapunov_estimate_first_interval_matches_twin_runs() -> None:
     stretch = phase_space_separation(original, nudged)[1] / 1e-7
     estimate = lyapunov_estimate(bodies, RunConfig(0.1, 0.1), 1e-7)
     assert estimate.exponents[0] == pytest.approx(math.log(stretch) / 0.1, rel=1e-12)
+
+
+def test_lyapunov_estimate_starts_after_the_warmup() -> None:
+    warmup = run(pythagorean(), RunConfig(duration=0.0, sample_interval=0.1, warmup=5.0))
+    at_warmup = [
+        Body(mass=body.mass, x=float(x), y=float(y), vx=float(vx), vy=float(vy))
+        for body, (x, y), (vx, vy) in zip(
+            pythagorean(), warmup.positions[0], warmup.velocities[0], strict=True
+        )
+    ]
+    estimate = lyapunov_estimate(pythagorean(), RunConfig(0.1, 0.1, warmup=5.0), 1e-7)
+    from_warmup_state = lyapunov_estimate(at_warmup, RunConfig(0.1, 0.1), 1e-7)
+    np.testing.assert_allclose(estimate.times, [5.1])
+    # one interval of 0.1 from the state at t = 5, not the stretch from t = 0 over 5.1;
+    # a fresh run from that state takes other steps, measured 2e-9 apart
+    assert estimate.exponents[0] == pytest.approx(from_warmup_state.exponents[0], rel=1e-6)
 
 
 def test_figure_eight_lyapunov_trends_toward_zero() -> None:

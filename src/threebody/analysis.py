@@ -3,14 +3,16 @@ import json
 import math
 import platform
 import re
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import astuple, dataclass, replace
+from typing import get_args
 
 import numpy as np
 import rebound
 from numpy.typing import NDArray
 from scipy.stats import chi2
 
-from threebody.keystream import DEFAULT_KEYSTREAM
+from threebody.keystream import DEFAULT_KEYSTREAM, Extractor, KeystreamConfig, keystream_from_run
 from threebody.seeding import (
     DEFAULT_SEEDING,
     NONCE_SIZE,
@@ -23,6 +25,10 @@ from threebody.simulation import Body, Trajectory
 # NIST SP 800-22 passes a stream at a p-value of 0.01 or more
 ALPHA = 0.01
 EVALUATION_NONCE = bytes(NONCE_SIZE)
+EXTRACTOR_CONFIGS = {
+    'raw': replace(DEFAULT_KEYSTREAM, extractor='raw'),
+    'hashed': replace(DEFAULT_KEYSTREAM, extractor='hashed'),
+}
 
 
 @dataclass(frozen=True)
@@ -134,6 +140,39 @@ def energy_drift(bodies: list[Body], trajectory: Trajectory) -> float:
     return float(np.abs((trajectory.energies - initial) / initial).max())
 
 
+def window_keystreams(trajectory: Trajectory, config: KeystreamConfig) -> dict[str, bytes]:
+    return {
+        extractor: keystream_from_run(trajectory, replace(config, extractor=extractor))
+        for extractor in get_args(Extractor)
+    }
+
+
+def flip_bit(seed: bytes, index: int) -> bytes:
+    # bit 0 is the lowest bit of the first byte
+    flipped = bytearray(seed)
+    flipped[index // 8] ^= 1 << (index % 8)
+    return bytes(flipped)
+
+
+def bit_difference(first: bytes, second: bytes) -> float:
+    xor = np.frombuffer(first, dtype=np.uint8) ^ np.frombuffer(second, dtype=np.uint8)
+    return int(np.unpackbits(xor).sum()) / (8 * len(first))
+
+
+def matching_prefix(first: bytes, second: bytes) -> int:
+    differing = np.flatnonzero(
+        np.frombuffer(first, dtype=np.uint8) != np.frombuffer(second, dtype=np.uint8)
+    )
+    return int(differing[0]) if len(differing) else len(first)
+
+
+def config_distance(first: list[Body], second: list[Body]) -> float:
+    # over all fifteen values, masses included
+    first_values = [astuple(body) for body in first]
+    second_values = [astuple(body) for body in second]
+    return float(np.linalg.norm(np.subtract(first_values, second_values)))
+
+
 def environment() -> dict[str, str]:
     return {
         'python': platform.python_version(),
@@ -143,7 +182,13 @@ def environment() -> dict[str, str]:
     }
 
 
-def results_json(report: dict[str, object]) -> str:
+def results_json(report: Mapping[str, object]) -> str:
     text = json.dumps(report, indent=2)
     # each list of plain values goes on one line, so a results file reads as rows, not a column
     return re.sub(r'\[[^\[\]{}]*\]', lambda match: json.dumps(json.loads(match[0])), text) + '\n'
+
+
+def markdown_table(header: list[str], rows: list[list[str]]) -> str:
+    lines = ['| ' + ' | '.join(header) + ' |', '|' + ' --- |' * len(header)]
+    lines += ['| ' + ' | '.join(row) + ' |' for row in rows]
+    return '\n'.join(lines) + '\n'
