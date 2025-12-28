@@ -1,5 +1,6 @@
 import hashlib
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -8,10 +9,14 @@ from numpy.typing import NDArray
 from threebody.analysis import (
     EVALUATION_NONCE,
     autocorrelation,
+    bit_difference,
     byte_chi_square,
     byte_histogram,
+    config_distance,
     energy_drift,
     environment,
+    flip_bit,
+    matching_prefix,
     monobit,
     quick_configs,
     results_json,
@@ -19,11 +24,12 @@ from threebody.analysis import (
     stat_battery,
     stream_bits,
     summarize,
+    window_keystreams,
 )
-from threebody.keystream import DEFAULT_KEYSTREAM
+from threebody.keystream import DEFAULT_KEYSTREAM, capacity, keystream, sampling_window
 from threebody.presets import pythagorean
 from threebody.seeding import DEFAULT_SEEDING, derive_bodies, internal_energy
-from threebody.simulation import Trajectory
+from threebody.simulation import Body, Trajectory, run
 
 
 def test_byte_histogram_counts_every_value() -> None:
@@ -258,3 +264,37 @@ def test_results_json_puts_each_list_on_one_line() -> None:
     assert '"p_values": [0.5, 0.25]' in text
     assert json.loads(text) == report
     assert text.endswith('}\n')
+
+
+def test_window_keystreams_are_both_extractors_over_the_whole_window() -> None:
+    bodies = derive_bodies(bytes(32), EVALUATION_NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    streams = window_keystreams(run(bodies, sampling_window(DEFAULT_KEYSTREAM)))
+    for extractor in ('raw', 'hashed'):
+        config = replace(DEFAULT_KEYSTREAM, extractor=extractor)
+        assert streams[extractor] == keystream(bodies, config, capacity(config))
+
+
+def test_flip_bit_counts_from_the_lowest_bit_of_the_first_byte() -> None:
+    seed = bytes(4)
+    assert flip_bit(seed, 0) == b'\x01\x00\x00\x00'
+    assert flip_bit(seed, 7) == b'\x80\x00\x00\x00'
+    assert flip_bit(seed, 9) == b'\x00\x02\x00\x00'
+    assert flip_bit(flip_bit(seed, 30), 30) == seed
+
+
+def test_bit_difference_is_the_fraction_of_bits_that_differ() -> None:
+    assert bit_difference(b'\x00\x00', b'\x00\x00') == 0.0
+    assert bit_difference(b'\x0f\x00', b'\x00\x01') == 5 / 16
+    assert bit_difference(b'\x00', b'\xff') == 1.0
+
+
+def test_matching_prefix_counts_the_identical_leading_bytes() -> None:
+    assert matching_prefix(b'abcd', b'abxd') == 2
+    assert matching_prefix(b'abcd', b'xbcd') == 0
+    assert matching_prefix(b'abcd', b'abcd') == 4
+
+
+def test_config_distance_covers_every_value() -> None:
+    first = [Body(mass=1.0, x=0.0, y=0.0, vx=0.0, vy=0.0)] * 3
+    second = [Body(mass=1.0, x=3.0, y=0.0, vx=0.0, vy=0.0), first[1], replace(first[2], mass=5.0)]
+    assert config_distance(first, second) == 5.0
