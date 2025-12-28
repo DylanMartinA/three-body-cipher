@@ -186,3 +186,9 @@ def results_json(report: Mapping[str, object]) -> str:
     text = json.dumps(report, indent=2)
     # each list of plain values goes on one line, so a results file reads as rows, not a column
     return re.sub(r'\[[^\[\]{}]*\]', lambda match: json.dumps(json.loads(match[0])), text) + '\n'
+
+
+def markdown_table(header: list[str], rows: list[list[str]]) -> str:
+    lines = ['| ' + ' | '.join(header) + ' |', '|' + ' --- |' * len(header)]
+    lines += ['| ' + ' | '.join(row) + ' |' for row in rows]
+    return '\n'.join(lines) + '\n'

@@ -86,7 +86,9 @@ def main() -> None:
         }
         for nudge in NUDGES
     }
+    ulp_sizes = []
     for _, bodies in quick_configs('evaluation', CONFIGS, MAX_ATTEMPTS):
+        ulp_sizes.append(nudge_amount(bodies, '1 ulp'))
         for name, sampling in SAMPLINGS.items():
             base = streams(bodies, sampling)
             for nudge in NUDGES:
@@ -118,6 +120,8 @@ def main() -> None:
             for name, sampling in SAMPLINGS.items()
         },
         'summary': summary,
+        # one ulp of each config's x, which shrinks with the size of x
+        'ulp_sizes': [float(f'{size:.3g}') for size in ulp_sizes],
         'measured': measured,
     }
     RESULTS.mkdir(exist_ok=True)

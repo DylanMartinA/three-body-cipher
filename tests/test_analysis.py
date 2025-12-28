@@ -16,6 +16,7 @@ from threebody.analysis import (
     energy_drift,
     environment,
     flip_bit,
+    markdown_table,
     matching_prefix,
     monobit,
     quick_configs,
@@ -300,3 +301,8 @@ def test_config_distance_covers_every_value() -> None:
     first = [Body(mass=1.0, x=0.0, y=0.0, vx=0.0, vy=0.0)] * 3
     second = [Body(mass=1.0, x=3.0, y=0.0, vx=0.0, vy=0.0), first[1], replace(first[2], mass=5.0)]
     assert config_distance(first, second) == 5.0
+
+
+def test_markdown_table_has_a_header_rule_and_one_line_per_row() -> None:
+    table = markdown_table(['a', 'b'], [['1', '2'], ['3', '4']])
+    assert table == '| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n'
