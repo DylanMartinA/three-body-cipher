@@ -1,18 +1,29 @@
 import hashlib
+import json
 
 import numpy as np
 import pytest
 from numpy.typing import NDArray
 
 from threebody.analysis import (
+    EVALUATION_NONCE,
     autocorrelation,
     byte_chi_square,
     byte_histogram,
+    energy_drift,
+    environment,
     monobit,
+    quick_configs,
+    results_json,
     runs,
     stat_battery,
     stream_bits,
+    summarize,
 )
+from threebody.keystream import DEFAULT_KEYSTREAM
+from threebody.presets import pythagorean
+from threebody.seeding import DEFAULT_SEEDING, derive_bodies, internal_energy
+from threebody.simulation import Trajectory
 
 
 def test_byte_histogram_counts_every_value() -> None:
@@ -185,3 +196,65 @@ def test_byte_counter_is_caught_only_at_whole_byte_lags() -> None:
     assert p_values.pop('autocorrelation 8') < 1e-10
     assert p_values.pop('autocorrelation 16') < 1e-10
     assert min(p_values.values()) > 0.9
+
+
+def test_summarize_counts_passes_at_one_percent() -> None:
+    summary = summarize([0.009, 0.01, 0.5, 0.0])
+    assert (summary.streams, summary.passed) == (4, 2)
+
+
+def test_summarize_takes_the_nist_minimum_pass_count() -> None:
+    # 0.99 - 3 * sqrt(0.99 * 0.01 / 100) is 0.96015, so 96 of 100 is one short
+    assert summarize([0.5] * 100).min_passed == 97
+
+
+def test_summarize_checks_the_p_values_are_spread_evenly() -> None:
+    even = [(bin_index + 0.5) / 10 for bin_index in range(10)] * 10
+    assert summarize(even).uniformity_p == 1.0
+    # all in one bin: (100 - 10)**2 / 10 plus nine empty bins at 10 each, 900 on 9 degrees
+    assert summarize([0.55] * 100).uniformity_p < 1e-100
+
+
+def test_quick_configs_skip_seeds_that_need_more_attempts() -> None:
+    # measured: seed 0 of this label is accepted at counter 3, seeds 1 and 2 at 0 and 1
+    configs = quick_configs('evaluation', 2, 2)
+    seeds = [hashlib.shake_256(f'evaluation {index}'.encode()).digest(32) for index in (1, 2)]
+    assert [seed for seed, _ in configs] == seeds
+    for seed, bodies in configs:
+        assert bodies == derive_bodies(seed, EVALUATION_NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+
+
+def trajectory_with_energies(energies: list[float]) -> Trajectory:
+    samples = len(energies)
+    zeros = np.zeros((samples, 3, 2))
+    return Trajectory(
+        times=np.arange(samples, dtype=np.float64),
+        positions=zeros,
+        velocities=zeros,
+        energies=np.array(energies),
+    )
+
+
+def test_energy_drift_is_the_largest_relative_change() -> None:
+    initial = internal_energy(pythagorean())
+    trajectory = trajectory_with_energies([initial, 1.5 * initial, 0.9 * initial])
+    assert energy_drift(pythagorean(), trajectory) == pytest.approx(0.5)
+
+
+def test_energy_drift_counts_a_change_before_the_first_sample() -> None:
+    # a window that starts after the warm-up, already at twice the starting energy
+    initial = internal_energy(pythagorean())
+    trajectory = trajectory_with_energies([2 * initial, 2 * initial])
+    assert energy_drift(pythagorean(), trajectory) == pytest.approx(1.0)
+
+
+def test_environment_names_the_versions_the_results_depend_on() -> None:
+    assert set(environment()) == {'python', 'numpy', 'rebound', 'platform'}
+
+
+def test_results_json_puts_each_list_on_one_line() -> None:
+    report: dict[str, object] = {'name': 'raw', 'tests': {'runs': {'p_values': [0.5, 0.25]}}}
+    text = results_json(report)
+    assert '"p_values": [0.5, 0.25]' in text
+    assert json.loads(text) == report
+    assert text.endswith('}\n')

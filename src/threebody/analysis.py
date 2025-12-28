@@ -1,15 +1,42 @@
+import hashlib
+import json
 import math
-from dataclasses import dataclass
+import platform
+import re
+from dataclasses import dataclass, replace
 
 import numpy as np
+import rebound
 from numpy.typing import NDArray
 from scipy.stats import chi2
+
+from threebody.keystream import DEFAULT_KEYSTREAM
+from threebody.seeding import (
+    DEFAULT_SEEDING,
+    NONCE_SIZE,
+    SEED_SIZE,
+    derive_bodies,
+    internal_energy,
+)
+from threebody.simulation import Body, Trajectory
+
+# NIST SP 800-22 passes a stream at a p-value of 0.01 or more
+ALPHA = 0.01
+EVALUATION_NONCE = bytes(NONCE_SIZE)
 
 
 @dataclass(frozen=True)
 class StatResult:
     statistic: float
     p_value: float
+
+
+@dataclass(frozen=True)
+class BatchSummary:
+    streams: int
+    passed: int
+    min_passed: int
+    uniformity_p: float
 
 
 def byte_histogram(stream: bytes) -> NDArray[np.int64]:
@@ -65,3 +92,58 @@ def stat_battery(stream: bytes, lags: list[int]) -> dict[str, StatResult]:
     for lag in lags:
         results[f'autocorrelation {lag}'] = autocorrelation(bits, lag)
     return results
+
+
+def summarize(p_values: list[float]) -> BatchSummary:
+    streams = len(p_values)
+    passed = sum(p_value >= ALPHA for p_value in p_values)
+    # NIST SP 800-22 section 4.2.1: the pass rate may fall three standard deviations below 0.99
+    expected = 1 - ALPHA
+    lowest_rate = expected - 3 * math.sqrt(expected * ALPHA / streams)
+    # section 4.2.2: the p-values themselves should be spread evenly over ten bins
+    counts = np.histogram(p_values, bins=10, range=(0.0, 1.0))[0]
+    statistic = float(((counts - streams / 10) ** 2 / (streams / 10)).sum())
+    return BatchSummary(
+        streams=streams,
+        passed=passed,
+        min_passed=math.ceil(lowest_rate * streams),
+        uniformity_p=float(chi2.sf(statistic, 9)),
+    )
+
+
+def quick_configs(label: str, count: int, max_attempts: int) -> list[tuple[bytes, list[Body]]]:
+    # candidates are independent draws, so skipping seeds that need more attempts leaves the
+    # accepted configs distributed as before; it only cuts the long derivations
+    seeding = replace(DEFAULT_SEEDING, max_attempts=max_attempts)
+    configs: list[tuple[bytes, list[Body]]] = []
+    index = 0
+    while len(configs) < count:
+        seed = hashlib.shake_256(f'{label} {index}'.encode()).digest(SEED_SIZE)
+        index += 1
+        try:
+            bodies = derive_bodies(seed, EVALUATION_NONCE, seeding, DEFAULT_KEYSTREAM)
+        except ValueError:
+            continue
+        configs.append((seed, bodies))
+    return configs
+
+
+def energy_drift(bodies: list[Body], trajectory: Trajectory) -> float:
+    # against the energy at t = 0, so a blow-up during the warm-up still counts
+    initial = internal_energy(bodies)
+    return float(np.abs((trajectory.energies - initial) / initial).max())
+
+
+def environment() -> dict[str, str]:
+    return {
+        'python': platform.python_version(),
+        'numpy': np.__version__,
+        'rebound': rebound.__version__,
+        'platform': f'{platform.system()} {platform.machine()}',
+    }
+
+
+def results_json(report: dict[str, object]) -> str:
+    text = json.dumps(report, indent=2)
+    # each list of plain values goes on one line, so a results file reads as rows, not a column
+    return re.sub(r'\[[^\[\]{}]*\]', lambda match: json.dumps(json.loads(match[0])), text) + '\n'

@@ -17,9 +17,11 @@ from threebody.keystream import (
     extract_hashed,
     extract_raw,
     keystream,
+    keystream_from_run,
     pack,
     quantize,
     samples_needed,
+    sampling_window,
     state_vectors,
 )
 from threebody.presets import pythagorean
@@ -208,6 +210,14 @@ def test_hashed_keystream_starts_with_sha256_of_the_first_sample() -> None:
     values = quantize(state_vectors(first_sample), hashed)[0]
     by_hand = hashlib.sha256(HASH_DOMAIN + struct.pack('<15q', *map(int, values))).digest()
     assert keystream(pythagorean(), hashed, 32) == by_hand
+
+
+@pytest.mark.parametrize('extractor', ['raw', 'hashed'])
+def test_keystream_from_a_window_run_matches_the_keystream(extractor: Extractor) -> None:
+    short = replace(config(extractor=extractor), duration=2.0)
+    from_run = keystream_from_run(run(pythagorean(), sampling_window(short)), short)
+    assert len(from_run) == capacity(short)
+    assert from_run == keystream(pythagorean(), short, capacity(short))
 
 
 def test_capacity_is_the_whole_bytes_in_the_window() -> None:
