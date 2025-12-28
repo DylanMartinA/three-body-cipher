@@ -44,3 +44,12 @@ def runs(bits: NDArray[np.uint8]) -> StatResult:
     spread = ones * (1 - ones)
     deviation = abs(observed - 2 * n * spread) / (2 * math.sqrt(2 * n) * spread)
     return StatResult(statistic=float(observed), p_value=math.erfc(deviation))
+
+
+def autocorrelation(bits: NDArray[np.uint8], lag: int) -> StatResult:
+    # Handbook of Applied Cryptography 5.4.4, the statistic is signed: below zero means bits
+    # lag apart agree more often than chance
+    compared = len(bits) - lag
+    differing = int(np.count_nonzero(bits[lag:] != bits[:-lag]))
+    statistic = 2 * (differing - compared / 2) / math.sqrt(compared)
+    return StatResult(statistic=statistic, p_value=math.erfc(abs(statistic) / math.sqrt(2)))

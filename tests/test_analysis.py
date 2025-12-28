@@ -2,7 +2,14 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from threebody.analysis import byte_chi_square, byte_histogram, monobit, runs, stream_bits
+from threebody.analysis import (
+    autocorrelation,
+    byte_chi_square,
+    byte_histogram,
+    monobit,
+    runs,
+    stream_bits,
+)
 
 
 def test_byte_histogram_counts_every_value() -> None:
@@ -99,3 +106,25 @@ def test_runs_fails_outright_when_the_ones_are_too_far_off_half() -> None:
     result = runs(bits_of('1' * 90 + '0' * 10))
     assert result.statistic == 2
     assert result.p_value == 0.0
+
+
+def test_autocorrelation_by_hand() -> None:
+    # pairs 10, 01, 11, 10: 3 of 4 differ, so 2 * (3 - 2) / sqrt(4)
+    result = autocorrelation(bits_of('10110'), 1)
+    assert result.statistic == 1.0
+    assert result.p_value == pytest.approx(0.317311, abs=1e-6)
+
+
+def test_autocorrelation_matches_the_handbook_example() -> None:
+    # Handbook of Applied Cryptography example 5.32: 160 bits, A(8) = 100, X5 = 3.8933
+    bits = bits_of('1110001100010001010011101111001001001001' * 4)
+    assert autocorrelation(bits, 8).statistic == pytest.approx(3.8933, abs=1e-4)
+
+
+def test_autocorrelation_sign_follows_agreement() -> None:
+    bits = bits_of('1100' * 64)
+    # two apart, every pair differs; four apart, every pair agrees
+    assert autocorrelation(bits, 2).statistic == pytest.approx(np.sqrt(254))
+    assert autocorrelation(bits, 4).statistic == pytest.approx(-np.sqrt(252))
+    assert autocorrelation(bits, 2).p_value < 1e-50
+    assert autocorrelation(bits, 4).p_value < 1e-50
