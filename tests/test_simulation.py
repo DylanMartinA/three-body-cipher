@@ -3,8 +3,11 @@ import math
 
 import numpy as np
 import pytest
+import rebound
 
+from threebody.presets import pythagorean
 from threebody.simulation import (
+    IAS15_EPSILON,
     Body,
     RunConfig,
     Trajectory,
@@ -25,6 +28,24 @@ def test_uses_unit_g_and_ias15() -> None:
     sim = build_simulation(BODIES)
     assert sim.G == 1.0
     assert sim.integrator == 'ias15'
+
+
+def test_default_epsilon_is_the_one_ias15_comes_with() -> None:
+    sim = rebound.Simulation()
+    sim.integrator = 'ias15'
+    assert build_simulation(BODIES).integrator.epsilon == sim.integrator.epsilon == IAS15_EPSILON
+
+
+def test_build_simulation_sets_the_epsilon() -> None:
+    assert build_simulation(BODIES, 1e-11).integrator.epsilon == 1e-11
+
+
+def test_run_uses_the_configured_epsilon() -> None:
+    default = run(pythagorean(), RunConfig(duration=20.0, sample_interval=1.0))
+    looser = run(pythagorean(), RunConfig(duration=20.0, sample_interval=1.0, epsilon=1e-6))
+    # the same start, then other steps through the close passes
+    np.testing.assert_array_equal(looser.positions[0], default.positions[0])
+    assert not np.array_equal(looser.positions[-1], default.positions[-1])
 
 
 def test_adds_bodies_in_order() -> None:

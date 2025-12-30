@@ -15,11 +15,16 @@ class Body:
     vy: float
 
 
+# IAS15's own default tolerance
+IAS15_EPSILON = 1e-9
+
+
 @dataclass(frozen=True)
 class RunConfig:
     duration: float
     sample_interval: float
     warmup: float = 0.0
+    epsilon: float = IAS15_EPSILON
 
 
 @dataclass(frozen=True)
@@ -30,10 +35,11 @@ class Trajectory:
     energies: NDArray[np.float64]
 
 
-def build_simulation(bodies: list[Body]) -> rebound.Simulation:
+def build_simulation(bodies: list[Body], epsilon: float = IAS15_EPSILON) -> rebound.Simulation:
     sim = rebound.Simulation()
     sim.G = 1.0
     sim.integrator = 'ias15'
+    sim.integrator.epsilon = epsilon
     for body in bodies:
         sim.add(m=body.mass, x=body.x, y=body.y, vx=body.vx, vy=body.vy)
     return sim
@@ -46,7 +52,7 @@ def sample_times(config: RunConfig) -> NDArray[np.float64]:
 
 
 def run(bodies: list[Body], config: RunConfig) -> Trajectory:
-    sim = build_simulation(bodies)
+    sim = build_simulation(bodies, config.epsilon)
     targets = sample_times(config)
     times = np.empty_like(targets)
     positions = np.empty((len(targets), len(bodies), 2))
