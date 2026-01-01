@@ -45,7 +45,7 @@ def phase_space_state(sim: rebound.Simulation) -> NDArray[np.float64]:
 def lyapunov_estimate(
     bodies: list[Body], config: RunConfig, initial_separation: float
 ) -> LyapunovEstimate:
-    reference = build_simulation(bodies)
+    reference = build_simulation(bodies, config.epsilon)
     # the shadow starts at the end of the warm-up, so neither the stretch nor the clock counts it
     sampled = sample_times(config)
     start, times = float(sampled[0]), sampled[1:]

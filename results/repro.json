@@ -1,0 +1,86 @@
+{
+  "note": "Each change is compared with the default run of the same config on the sample times both share. The keystream only decrypts if it matches byte for byte, so anything short of the whole window breaks old ciphertexts.",
+  "environment": {
+    "python": "3.14.10",
+    "numpy": "2.5.4",
+    "rebound": "5.2.2",
+    "platform": "Darwin arm64"
+  },
+  "other_environment": {
+    "python": "3.14.10",
+    "numpy": "2.5.4",
+    "rebound": "5.2.1",
+    "platform": "Darwin arm64"
+  },
+  "configs": 100,
+  "max_attempts": 4,
+  "repeats": 3,
+  "summary": {
+    "repeated in process": {
+      "configs": 300,
+      "identical": 300,
+      "median_raw_matching_prefix": 7515.0,
+      "median_hashed_matching_prefix": 16032.0,
+      "median_identical_samples": 1.0,
+      "median_parting_time": null
+    },
+    "ias15 epsilon 1e-8": {
+      "configs": 100,
+      "identical": 0,
+      "median_raw_matching_prefix": 0.0,
+      "median_hashed_matching_prefix": 0.0,
+      "median_identical_samples": 0.0,
+      "median_parting_time": 10.0
+    },
+    "ias15 epsilon 1e-10": {
+      "configs": 100,
+      "identical": 0,
+      "median_raw_matching_prefix": 0.0,
+      "median_hashed_matching_prefix": 0.0,
+      "median_identical_samples": 0.0,
+      "median_parting_time": 10.0
+    },
+    "stops every 0.05": {
+      "configs": 100,
+      "identical": 0,
+      "median_raw_matching_prefix": 71.5,
+      "median_hashed_matching_prefix": 128.0,
+      "median_identical_samples": 0.029940119760479042,
+      "median_parting_time": 10.4
+    },
+    "stops every 0.2": {
+      "configs": 100,
+      "identical": 0,
+      "median_raw_matching_prefix": 52.5,
+      "median_hashed_matching_prefix": 96.0,
+      "median_identical_samples": 0.03187250996015936,
+      "median_parting_time": 10.6
+    },
+    "fresh interpreter": {
+      "configs": 100,
+      "identical": 100,
+      "median_raw_matching_prefix": 7515.0,
+      "median_hashed_matching_prefix": 16032.0,
+      "median_identical_samples": 1.0,
+      "median_parting_time": null,
+      "derivations": {
+        "same_bodies": 100,
+        "other_bodies": 0,
+        "missing": 0
+      }
+    },
+    "rebound 5.2.1": {
+      "configs": 100,
+      "identical": 100,
+      "median_raw_matching_prefix": 7515.0,
+      "median_hashed_matching_prefix": 16032.0,
+      "median_identical_samples": 1.0,
+      "median_parting_time": null,
+      "derivations": {
+        "same_bodies": 100,
+        "other_bodies": 0,
+        "missing": 0
+      }
+    }
+  }
+}
