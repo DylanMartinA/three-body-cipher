@@ -1,0 +1,39 @@
+{
+  "note": "A candidate found while trying out the rejection survey. Two of its bodies fall together almost head on. Each guarded run stops at the first pair distance under its limit. The unguarded run is the window check derive_bodies makes, and a result missing within the timeout is a run that was stopped there.",
+  "environment": {
+    "python": "3.14.10",
+    "numpy": "2.5.4",
+    "rebound": "5.2.2",
+    "platform": "Darwin arm64"
+  },
+  "seed_label": "rejection 6",
+  "counter": 3,
+  "bodies": [
+    [1.0716464286600247, -0.693179698303548, -0.4551642604057023, 0.10852227068798481, -0.24993651233520317],
+    [1.1552757831939606, 0.34339772048719286, 0.29856887618500355, -0.052305092894135874, 0.44362841763586536],
+    [1.0441846540808504, 0.33147822683569894, 0.1368012461083547, -0.05350652917201726, -0.23431640738963064]
+  ],
+  "guarded": {
+    "1e-08": {
+      "stopped_at": 0.4601717016564021,
+      "ulp_of_t": 5.551115123125783e-17,
+      "distance": 9.372601040154165e-09
+    },
+    "1e-10": {
+      "stopped_at": 0.46017170165669036,
+      "ulp_of_t": 5.551115123125783e-17,
+      "distance": 9.50235737429408e-11
+    },
+    "1e-12": {
+      "stopped_at": 0.46017170165669047,
+      "ulp_of_t": 5.551115123125783e-17,
+      "distance": 9.720629731751338e-13
+    },
+    "1e-13": {
+      "no_result_within_seconds": 60.0
+    }
+  },
+  "unguarded_window_check": {
+    "no_result_within_seconds": 60.0
+  }
+}

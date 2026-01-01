@@ -1,0 +1,43 @@
+{
+  "environment": {
+    "python": "3.14.10",
+    "numpy": "2.5.4",
+    "rebound": "5.2.2",
+    "platform": "Darwin arm64"
+  },
+  "seeds": 300,
+  "raw": {
+    "bytes": 7515,
+    "generate_bytes_per_second": {
+      "median": 210586.75202302646,
+      "p90": 371852.06806517584,
+      "min": 434.09233545339185,
+      "max": 644782.9991473226
+    },
+    "with_derivation_bytes_per_second": {
+      "median": 8415.990515507328,
+      "p90": 102815.95904512172,
+      "min": 213.51775989731445,
+      "max": 299591.37008666416
+    },
+    "shake256_bytes_per_second": 969625497.6314664,
+    "chacha20_bytes_per_second": 1574508950.351589
+  },
+  "hashed": {
+    "bytes": 16032,
+    "generate_bytes_per_second": {
+      "median": 455380.96674990957,
+      "p90": 803427.3458406008,
+      "min": 923.5943022236655,
+      "max": 1412734.0555089633
+    },
+    "with_derivation_bytes_per_second": {
+      "median": 17954.944928546985,
+      "p90": 220152.8741161406,
+      "min": 454.9063154979491,
+      "max": 645324.010574772
+    },
+    "shake256_bytes_per_second": 1035137193.6465617,
+    "chacha20_bytes_per_second": 2029293448.35149
+  }
+}

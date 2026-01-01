@@ -15,6 +15,7 @@ from threebody.seeding import (
     derive_bodies,
     internal_energy,
     is_acceptable,
+    rejection,
     scale,
     to_center_of_mass_frame,
     unit_floats,
@@ -130,6 +131,17 @@ def test_rejects_a_config_that_is_not_bound() -> None:
 
 def test_accepts_the_figure_eight() -> None:
     assert is_acceptable(figure_eight(), DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    assert rejection(figure_eight(), DEFAULT_SEEDING, DEFAULT_KEYSTREAM) is None
+
+
+def test_rejection_names_an_unbound_config() -> None:
+    fast = [replace(body, vx=10.0 * (index - 1)) for index, body in enumerate(pythagorean())]
+    assert rejection(fast, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == 'unbound'
+
+
+def test_rejection_names_an_escape_inside_the_window() -> None:
+    window = replace(DEFAULT_KEYSTREAM, warmup=55.0, duration=15.0)
+    assert rejection(pythagorean(), DEFAULT_SEEDING, window) == 'escape'
 
 
 @pytest.mark.parametrize(
@@ -211,3 +223,4 @@ def test_rejects_a_body_already_leaving_at_the_end_of_the_window() -> None:
     past = run(bodies, replace(window, duration=window.duration + 5.0))
     assert escape_flags(bodies, past, DEFAULT_SEEDING.escape_distance)[-1, 0]
     assert not is_acceptable(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    assert rejection(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == 'leaving'

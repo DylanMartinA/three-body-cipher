@@ -2,6 +2,7 @@ import hashlib
 import itertools
 import math
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from threebody.encounters import escape_flags
 from threebody.keystream import KeystreamConfig, sampling_window
@@ -11,6 +12,8 @@ SEED_SIZE = 32
 NONCE_SIZE = 16
 SEED_DOMAIN = b'threebody seed expansion v1'
 DRAWS_PER_BODY = 5
+
+Rejection = Literal['unbound', 'escape', 'leaving']
 
 
 @dataclass(frozen=True)
@@ -98,17 +101,25 @@ def internal_energy(bodies: list[Body]) -> float:
     return kinetic + potential
 
 
-def is_acceptable(bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig) -> bool:
+def rejection(
+    bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig
+) -> Rejection | None:
     if internal_energy(bodies) >= 0.0:
-        return False
+        return 'unbound'
     # the same run the keystream samples, since a run with other stops drifts away from it;
     # a body that escaped during the warm-up is still flagged at the first sample
     trajectory = run(bodies, sampling_window(keystream))
     if escape_flags(bodies, trajectory, seeding.escape_distance).any():
-        return False
+        return 'escape'
     # nothing past the window can flag a body that is already leaving at the last sample but
     # hasn't reached the escape distance yet, so there it counts at any distance
-    return not escape_flags(bodies, trajectory, 0.0)[-1].any()
+    if escape_flags(bodies, trajectory, 0.0)[-1].any():
+        return 'leaving'
+    return None
+
+
+def is_acceptable(bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig) -> bool:
+    return rejection(bodies, seeding, keystream) is None
 
 
 def derive_bodies(
