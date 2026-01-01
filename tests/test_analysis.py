@@ -20,6 +20,7 @@ from threebody.analysis import (
     matching_prefix,
     monobit,
     quick_configs,
+    recover_with_reused_nonce,
     results_json,
     runs,
     stat_battery,
@@ -27,6 +28,8 @@ from threebody.analysis import (
     summarize,
     window_keystreams,
 )
+from threebody.cipher import encrypt
+from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import DEFAULT_KEYSTREAM, capacity, keystream, sampling_window
 from threebody.presets import pythagorean
 from threebody.seeding import DEFAULT_SEEDING, derive_bodies, internal_energy
@@ -306,3 +309,36 @@ def test_config_distance_covers_every_value() -> None:
 def test_markdown_table_has_a_header_rule_and_one_line_per_row() -> None:
     table = markdown_table(['a', 'b'], [['1', '2'], ['3', '4']])
     assert table == '| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n'
+
+
+# a short window derives in milliseconds, as in the cipher tests
+SHORT_PARAMS = replace(
+    DEFAULT_PARAMS, keystream=replace(DEFAULT_KEYSTREAM, warmup=1.0, duration=2.0)
+)
+KNOWN_MESSAGE = b'Invoice 2291: pay 400 to account 77-1043 by Friday.'
+SECRET_MESSAGE = b'The meeting moved to the warehouse on Pier 9 at six.'
+
+
+def test_reused_nonce_gives_up_the_second_plaintext() -> None:
+    seed = hashlib.shake_256(b'reuse attack seed').digest(32)
+    known = encrypt(seed, EVALUATION_NONCE, KNOWN_MESSAGE, SHORT_PARAMS)
+    secret = encrypt(seed, EVALUATION_NONCE, SECRET_MESSAGE, SHORT_PARAMS)
+    # no seed and no simulation, only the two ciphertexts and one known plaintext
+    recovered = recover_with_reused_nonce(known, KNOWN_MESSAGE, secret)
+    assert recovered == SECRET_MESSAGE[: len(KNOWN_MESSAGE)]
+
+
+def test_reused_nonce_recovers_as_far_as_the_known_plaintext_reaches() -> None:
+    seed = hashlib.shake_256(b'reuse attack seed').digest(32)
+    known = encrypt(seed, EVALUATION_NONCE, KNOWN_MESSAGE, SHORT_PARAMS)
+    secret = encrypt(seed, EVALUATION_NONCE, SECRET_MESSAGE, SHORT_PARAMS)
+    assert recover_with_reused_nonce(known, KNOWN_MESSAGE[:10], secret) == SECRET_MESSAGE[:10]
+
+
+def test_recovery_refuses_ciphertexts_with_different_nonces() -> None:
+    seed = hashlib.shake_256(b'reuse attack seed').digest(32)
+    other_nonce = bytes(15) + b'\x01'
+    known = encrypt(seed, EVALUATION_NONCE, KNOWN_MESSAGE, SHORT_PARAMS)
+    secret = encrypt(seed, other_nonce, SECRET_MESSAGE, SHORT_PARAMS)
+    with pytest.raises(ValueError, match='the nonces differ'):
+        recover_with_reused_nonce(known, KNOWN_MESSAGE, secret)

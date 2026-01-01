@@ -192,3 +192,21 @@ def markdown_table(header: list[str], rows: list[list[str]]) -> str:
     lines = ['| ' + ' | '.join(header) + ' |', '|' + ' --- |' * len(header)]
     lines += ['| ' + ' | '.join(row) + ' |' for row in rows]
     return '\n'.join(lines) + '\n'
+
+
+def recover_with_reused_nonce(
+    known_ciphertext: bytes, known_plaintext: bytes, other_ciphertext: bytes
+) -> bytes:
+    # the same seed and nonce give the same keystream, so xoring the two ciphertexts cancels it
+    # and leaves the xor of the plaintexts; the known one peels off and the other is left
+    if known_ciphertext[:NONCE_SIZE] != other_ciphertext[:NONCE_SIZE]:
+        raise ValueError('the nonces differ, so the keystreams do too')
+    known_body = known_ciphertext[NONCE_SIZE:]
+    other_body = other_ciphertext[NONCE_SIZE:]
+    # as far as the known plaintext and both ciphertexts reach
+    return bytes(
+        known_byte ^ plain_byte ^ other_byte
+        for known_byte, plain_byte, other_byte in zip(
+            known_body, known_plaintext, other_body, strict=False
+        )
+    )
