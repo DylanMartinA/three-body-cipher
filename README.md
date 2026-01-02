@@ -35,6 +35,9 @@ with the dev dependencies, so start it from the project environment:
   histograms, and what a one bit change in the seed does to each.
 - `cipher.ipynb` encrypts a sample message with a fixed demo seed and nonce, with the orbit they
   derive and the ciphertext as hex, then decrypts it and shows what a wrong key gives.
+- `evaluation.ipynb` plots the evaluation from the results the scripts in `scripts/` saved to
+  `results/`: statistical tests, sensitivity to seed flips and nudges, how chaotic the accepted
+  orbits are, reproducibility, finite precision, cost and rejection, and a keystream reuse attack.
 
 Notebooks are committed with outputs cleared, and the tests check this. Clear them before
 committing:

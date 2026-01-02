@@ -1,6 +1,7 @@
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
 from numpy.typing import NDArray
 
 from threebody.chaos import LyapunovEstimate
@@ -145,4 +146,106 @@ def plot_byte_histograms(streams: dict[str, bytes]) -> Figure:
         axes.set_xlabel('byte value')
     figure.axes[0].set_ylabel('count')
     figure.axes[0].legend(frameon=False, loc='upper right')
+    return figure
+
+
+def plot_p_value_histograms(p_values: dict[str, list[float]]) -> Figure:
+    figure = Figure(figsize=(10, 3.5), layout='constrained')
+    panels = figure.subplots(1, len(p_values), sharey=True, squeeze=False)[0]
+    for axes, (title, values) in zip(panels, p_values.items(), strict=True):
+        style(axes)
+        axes.hist(values, bins=10, range=(0.0, 1.0), color=SERIES_COLORS[0], rwidth=0.9)
+        # the count every bin would hold if the p-values were spread evenly
+        axes.axhline(len(values) / 10, color=REFERENCE_COLOR, linewidth=1.0)
+        axes.set_title(title)
+        axes.set_xlabel('p-value')
+    figure.axes[0].set_ylabel('streams')
+    return figure
+
+
+def plot_p_value_against_drift(
+    drifts: list[float], p_values: list[float], broken_drift: float
+) -> Figure:
+    figure = Figure(layout='constrained')
+    axes = styled_axes(figure)
+    axes.scatter(drifts, p_values, s=16, color=SERIES_COLORS[0])
+    axes.axvline(broken_drift, color=REFERENCE_COLOR, linewidth=1.0)
+    axes.set_xscale('log')
+    axes.set_yscale('log')
+    axes.set_xlabel('largest relative energy error')
+    axes.set_ylabel('p-value')
+    return figure
+
+
+def plot_log_stretch(
+    stretches: list[float], broken: list[bool], references: dict[str, float]
+) -> Figure:
+    figure = Figure(layout='constrained')
+    axes = styled_axes(figure)
+    order = np.argsort(stretches, kind='stable')
+    ranks = np.arange(len(stretches))
+    ordered = np.asarray(stretches)[order]
+    ordered_broken = np.asarray(broken)[order]
+    for label, color, chosen in (
+        ('energy kept', SERIES_COLORS[0], ~ordered_broken),
+        ('energy broken', SERIES_COLORS[1], ordered_broken),
+    ):
+        axes.scatter(ranks[chosen], ordered[chosen], s=16, color=color, label=label)
+    for name, value in references.items():
+        axes.axhline(value, color=REFERENCE_COLOR, linewidth=1.0)
+        # at the right end, where the sorted points are well above both lines
+        axes.annotate(
+            name,
+            (len(stretches) - 1, value),
+            xytext=(0, 3),
+            textcoords='offset points',
+            horizontalalignment='right',
+        )
+    # linear near zero so the runs with no stretch at all still show
+    axes.set_yscale('symlog', linthresh=1.0)
+    axes.set_ylim(bottom=-0.5)
+    axes.set_xlabel('config, sorted by log stretch')
+    axes.set_ylabel('log stretch over the window')
+    figure.legend(loc='outside right upper', frameon=False)
+    return figure
+
+
+def plot_parting_times(times: dict[str, list[float]]) -> Figure:
+    figure = Figure(layout='constrained')
+    axes = styled_axes(figure)
+    for position, values in enumerate(times.values()):
+        # sorted and spread across the column, so equal times stay visible without random jitter
+        ordered = np.sort(values)
+        offsets = np.linspace(-0.3, 0.3, len(ordered))
+        axes.scatter(position + offsets, ordered, s=8, color=SERIES_COLORS[0])
+        median = float(np.median(ordered))
+        axes.plot([position - 0.38, position + 0.38], [median, median], color=REFERENCE_COLOR)
+    axes.set_xticks(range(len(times)), list(times))
+    axes.set_xlabel('nudge to x')
+    axes.set_ylabel('time the outputs part')
+    return figure
+
+
+def plot_failing_tests(bits: list[int], failing: dict[str, list[int]], tests: int) -> Figure:
+    figure = Figure(layout='constrained')
+    axes = styled_axes(figure)
+    for (label, counts), color in zip(failing.items(), SERIES_COLORS, strict=False):
+        axes.plot(bits, counts, color=color, linewidth=2.0, marker='o', markersize=5, label=label)
+    axes.set_ylim(-0.5, tests + 0.5)
+    axes.yaxis.set_major_locator(MaxNLocator(integer=True))
+    axes.set_xticks(bits)
+    axes.set_xlabel('fraction bits')
+    axes.set_ylabel(f'tests failed, of {tests}')
+    figure.legend(loc='outside right upper', frameon=False)
+    return figure
+
+
+def plot_throughput(rates: dict[str, float]) -> Figure:
+    figure = Figure(figsize=(7, 3), layout='constrained')
+    axes = styled_axes(figure)
+    names = list(rates)
+    axes.barh(names, [rates[name] for name in names], color=SERIES_COLORS[0], height=0.6)
+    axes.invert_yaxis()
+    axes.set_xscale('log')
+    axes.set_xlabel('keystream bytes per second')
     return figure

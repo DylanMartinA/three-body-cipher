@@ -10,7 +10,8 @@ NOTEBOOKS = sorted((Path(__file__).parent.parent / 'notebooks').glob('*.ipynb'))
 @pytest.mark.parametrize('path', NOTEBOOKS, ids=lambda path: path.name)
 def test_notebook_runs(path: Path) -> None:
     notebook = nbformat.read(path, as_version=nbformat.NO_CONVERT)
-    NotebookClient(notebook, timeout=60).execute()
+    # from the notebook's own folder, as jupyter runs it, so relative paths to results/ work
+    NotebookClient(notebook, timeout=60, resources={'metadata': {'path': path.parent}}).execute()
 
 
 @pytest.mark.parametrize('path', NOTEBOOKS, ids=lambda path: path.name)
