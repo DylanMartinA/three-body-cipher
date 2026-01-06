@@ -67,13 +67,16 @@ This is an experiment, not a secure cipher. Don't use it to protect anything.
   output depends on them too.
 - Deriving the orbit is slow, and how slow depends on the seed and nonce. Candidates are drawn
   until one stays bound with no body escaping through the window, and checking a bound candidate
-  integrates the whole 60 time units. With the defaults 262 of 300 candidates were rejected
-  (87%), all for an escape, so a derivation tries about 8 on average. Single derivations took
-  from 0.04 s to 19 s, and since encrypt and decrypt each derive, a command can take from under
-  a second to about 20 s depending on the nonce.
+  integrates the whole 60 time units. With the defaults, 2198 of 2498 candidates over 300 seeds
+  were rejected (88%), all for a body escaping or leaving, so a derivation tries about 8 on
+  average. Single derivations took from 0.01 s to 28 s, with a median of 0.8 s, and since encrypt
+  and decrypt each derive, a command can take from under a second to about a minute depending on
+  the nonce. The evaluation also found a candidate whose check never finishes, so a seed and
+  nonce that draw it hang.
 - Messages are capped. The checks only cover the sampling window, so the keystream stops there:
   16032 bytes with the hashed extractor and 7515 with the raw one. Longer messages are refused.
 
-The evaluation will test the rest: statistical tests on both extractors, how much the output
-changes for nearby seeds and tiny perturbations, reproducibility across runs and tolerances,
-throughput against SHAKE-256 and ChaCha20, and an attack on a reused keystream.
+[EVALUATION.md](EVALUATION.md) covers the rest: statistical tests on both extractors, how much the
+output changes for nearby seeds and tiny perturbations, reproducibility across runs and
+tolerances, finite precision, throughput against SHAKE-256 and ChaCha20, and an attack on a
+reused keystream. It found no measurable benefit from the dynamics.
