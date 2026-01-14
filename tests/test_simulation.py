@@ -127,6 +127,31 @@ def test_run_moves_the_bodies() -> None:
     assert not np.array_equal(trajectory.positions[-1], trajectory.positions[0])
 
 
+def test_run_with_a_min_distance_keeps_the_samples_before_a_head_on_fall() -> None:
+    # at rest on one line, so they fall straight into each other; unguarded, this run stalls
+    head_on = [
+        Body(mass=1.0, x=-1.0, y=0.0, vx=0.0, vy=0.0),
+        Body(mass=1.0, x=0.3, y=0.0, vx=0.0, vy=0.0),
+        Body(mass=1.0, x=1.0, y=0.0, vx=0.0, vy=0.0),
+    ]
+    config = RunConfig(duration=2.0, sample_interval=0.05)
+    trajectory = run(head_on, config, min_distance=1e-5)
+    taken = len(trajectory.times)
+    assert 0 < taken < len(sample_times(config))
+    np.testing.assert_array_equal(trajectory.times, sample_times(config)[:taken])
+    assert trajectory.positions.shape == (taken, 3, 2)
+    assert trajectory.energies.shape == (taken,)
+
+
+def test_run_with_a_min_distance_it_never_reaches_matches_an_unguarded_run() -> None:
+    # the closest pass of the pythagorean problem is above 1e-4
+    config = RunConfig(duration=20.0, sample_interval=0.1)
+    guarded = run(pythagorean(), config, min_distance=1e-5)
+    unguarded = run(pythagorean(), config)
+    np.testing.assert_array_equal(guarded.positions, unguarded.positions)
+    np.testing.assert_array_equal(guarded.velocities, unguarded.velocities)
+
+
 def test_initial_energy_matches_kinetic_plus_potential() -> None:
     kinetic = sum(0.5 * body.mass * (body.vx**2 + body.vy**2) for body in BODIES)
     potential = -sum(

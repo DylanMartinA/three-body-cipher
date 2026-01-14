@@ -1,3 +1,5 @@
+import io
+
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -16,6 +18,13 @@ SERIES_COLORS = ('#2a78d6', '#eb6834', '#1baf7a')
 NUDGE_COLORS = ('#104281', '#256abf', '#5598e7', '#86b6ef')
 GRID_COLOR = '#e6e6e3'
 REFERENCE_COLOR = '#6b6b66'
+
+
+def figure_png(figure: Figure) -> bytes:
+    # a bare Figure saves png through the agg canvas whatever the default backend is
+    buffer = io.BytesIO()
+    figure.savefig(buffer, format='png')
+    return buffer.getvalue()
 
 
 def style(axes: Axes) -> None:

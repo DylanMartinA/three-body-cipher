@@ -38,6 +38,8 @@ with the dev dependencies, so start it from the project environment:
 - `evaluation.ipynb` plots the evaluation from the results the scripts in `scripts/` saved to
   `results/`: statistical tests, sensitivity to seed flips and nudges, how chaotic the accepted
   orbits are, reproducibility, finite precision, cost and rejection, and a keystream reuse attack.
+- `controls.ipynb` has sliders for each body's mass, position and velocity, starting from a
+  preset, and reruns the simulation when one changes.
 
 Notebooks are committed with outputs cleared, and the tests check this. Clear them before
 committing:

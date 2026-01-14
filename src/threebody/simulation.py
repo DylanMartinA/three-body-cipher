@@ -51,15 +51,26 @@ def sample_times(config: RunConfig) -> NDArray[np.float64]:
     return config.warmup + np.arange(steps + 1, dtype=np.float64) * config.sample_interval
 
 
-def run(bodies: list[Body], config: RunConfig) -> Trajectory:
+def run(bodies: list[Body], config: RunConfig, min_distance: float = 0.0) -> Trajectory:
     sim = build_simulation(bodies, config.epsilon)
+    # zero is rebound's default, which leaves the check off
+    sim.exit_min_distance = min_distance
     targets = sample_times(config)
     times = np.empty_like(targets)
     positions = np.empty((len(targets), len(bodies), 2))
     velocities = np.empty_like(positions)
     energies = np.empty_like(targets)
     for index, target in enumerate(targets):
-        sim.integrate(target, exact_finish_time=1)
+        try:
+            sim.integrate(target, exact_finish_time=1)
+        except rebound.Encounter:
+            # a pass this close can stall ias15, so keep the samples from before it
+            return Trajectory(
+                times=times[:index],
+                positions=positions[:index],
+                velocities=velocities[:index],
+                energies=energies[:index],
+            )
         times[index] = sim.t
         positions[index] = [(particle.x, particle.y) for particle in sim.particles]
         velocities[index] = [(particle.vx, particle.vy) for particle in sim.particles]
