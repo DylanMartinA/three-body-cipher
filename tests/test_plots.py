@@ -16,6 +16,7 @@ from threebody.plots import (
     plot_failing_tests,
     plot_log_stretch,
     plot_lyapunov,
+    plot_orbit_frame,
     plot_p_value_against_drift,
     plot_p_value_histograms,
     plot_parting_times,
@@ -50,6 +51,34 @@ def test_plot_trajectory_draws_a_path_per_body() -> None:
 def test_plot_trajectory_renders_with_agg() -> None:
     trajectory = run(figure_eight(), RunConfig(duration=1.0, sample_interval=0.1))
     assert figure_png(plot_trajectory(trajectory)).startswith(b'\x89PNG')
+
+
+def test_plot_orbit_frame_draws_each_path_up_to_the_frame_and_marks_where_it_is() -> None:
+    trajectory = run(pythagorean(), RunConfig(duration=5.0, sample_interval=0.1))
+    figure = plot_orbit_frame(trajectory, 20)
+    (axes,) = figure.axes
+    paths = [line for line in axes.get_lines() if str(line.get_label()).startswith('body')]
+    assert len(paths) == 3
+    for body, path in enumerate(paths):
+        np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:21, body])
+    markers = [line for line in axes.get_lines() if line.get_marker() == 'o']
+    for body, marker in enumerate(markers):
+        np.testing.assert_array_equal(marker.get_xydata(), [trajectory.positions[20, body]])
+    assert axes.get_title() == 't = 2.00'
+
+
+def test_plot_orbit_frame_keeps_the_limits_of_the_whole_run() -> None:
+    trajectory = run(pythagorean(), RunConfig(duration=5.0, sample_interval=0.1))
+    first, later = plot_orbit_frame(trajectory, 0), plot_orbit_frame(trajectory, 40)
+    figure_png(first)
+    figure_png(later)
+    assert first.axes[0].get_xlim() == later.axes[0].get_xlim()
+    assert first.axes[0].get_ylim() == later.axes[0].get_ylim()
+    low_x, high_x = first.axes[0].get_xlim()
+    low_y, high_y = first.axes[0].get_ylim()
+    x, y = trajectory.positions[..., 0], trajectory.positions[..., 1]
+    assert low_x <= x.min() and x.max() <= high_x
+    assert low_y <= y.min() and y.max() <= high_y
 
 
 def test_plot_derived_orbits_draws_the_window_each_seed_and_nonce_derive() -> None:

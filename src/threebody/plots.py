@@ -57,6 +57,25 @@ def plot_trajectory(trajectory: Trajectory) -> Figure:
     return figure
 
 
+def plot_orbit_frame(trajectory: Trajectory, index: int) -> Figure:
+    figure = Figure(layout='constrained')
+    axes = styled_axes(figure)
+    # the whole run sets the limits, so they hold still from frame to frame
+    axes.update_datalim(trajectory.positions.reshape(-1, 2))
+    for body, color in enumerate(SERIES_COLORS):
+        x = trajectory.positions[: index + 1, body, 0]
+        y = trajectory.positions[: index + 1, body, 1]
+        axes.plot(x, y, color=color, linewidth=1.0, label=f'body {body + 1}')
+        axes.plot(x[-1], y[-1], 'o', color=color, markersize=6)
+        axes.annotate(str(body + 1), (x[-1], y[-1]), xytext=(6, 6), textcoords='offset points')
+    axes.set_aspect('equal', adjustable='datalim')
+    axes.set_title(f't = {trajectory.times[index]:.2f}')
+    axes.set_xlabel('x')
+    axes.set_ylabel('y')
+    figure.legend(loc='outside right upper', frameon=False)
+    return figure
+
+
 def plot_derived_orbits(orbits: dict[str, tuple[bytes, bytes]], params: PublicParams) -> Figure:
     figure = Figure(figsize=(4.5 * len(orbits) + 1.5, 4.5), layout='constrained')
     panels = figure.subplots(1, len(orbits), squeeze=False)[0]

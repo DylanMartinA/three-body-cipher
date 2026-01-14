@@ -2,11 +2,13 @@ import numpy as np
 import pytest
 
 from threebody import widgets
+from threebody.plots import figure_png, plot_orbit_frame
 from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import Body, RunConfig, Trajectory, run, sample_times
 from threebody.widgets import (
     CONTROLS_RUN,
     FIELDS,
+    FRAME_STEP,
     MIN_DISTANCE,
     PRESETS,
     SLIDER_RANGES,
@@ -26,6 +28,10 @@ def counting_runs(monkeypatch: pytest.MonkeyPatch) -> list[tuple[list[Body], flo
     return calls
 
 
+def shows_frame(controls: widgets.SimulationControls, index: int) -> bool:
+    return bytes(controls.image.value) == figure_png(plot_orbit_frame(controls.trajectory, index))
+
+
 @pytest.mark.parametrize('preset', list(PRESETS))
 def test_every_preset_fits_inside_the_slider_ranges(preset: str) -> None:
     for body in PRESETS[preset]():
@@ -40,12 +46,38 @@ def test_sliders_start_at_the_preset() -> None:
     assert controls.preset.value == 'pythagorean'
 
 
-def test_the_first_run_is_the_presets_run() -> None:
+def test_the_first_run_is_the_presets_run_shown_to_its_last_sample() -> None:
     controls = simulation_controls('figure eight')
     expected = run(figure_eight(), CONTROLS_RUN)
     np.testing.assert_array_equal(controls.trajectory.positions, expected.positions)
-    assert bytes(controls.image.value).startswith(b'\x89PNG')
+    last = len(sample_times(CONTROLS_RUN)) - 1
+    assert (controls.play.min, controls.play.max, controls.play.value) == (0, last, last)
+    assert (controls.frame_slider.max, controls.frame_slider.value) == (last, last)
+    assert controls.play.step == FRAME_STEP
+    assert shows_frame(controls, last)
     assert controls.status.value == ''
+
+
+def test_moving_the_play_position_draws_that_frame() -> None:
+    controls = simulation_controls('figure eight')
+    controls.play.value = 100
+    assert shows_frame(controls, 100)
+
+
+def test_going_back_to_the_start_draws_only_the_starting_positions() -> None:
+    # what the play control's stop button does
+    controls = simulation_controls('pythagorean')
+    controls.play.value = 700
+    controls.play.value = 0
+    assert shows_frame(controls, 0)
+
+
+def test_a_rerun_keeps_the_play_position() -> None:
+    controls = simulation_controls('figure eight')
+    controls.play.value = 300
+    controls.sliders[0]['mass'].value = 1.2
+    assert controls.play.value == 300
+    assert shows_frame(controls, 300)
 
 
 def test_moving_a_slider_reruns_from_the_new_value() -> None:
@@ -80,4 +112,7 @@ def test_a_head_on_fall_stops_the_run_and_says_so(monkeypatch: pytest.MonkeyPatc
     assert [min_distance for _, min_distance in calls] == [MIN_DISTANCE] * 4
     taken = len(controls.trajectory.times)
     assert 0 < taken < len(sample_times(CONTROLS_RUN))
+    assert (controls.play.max, controls.play.value) == (taken - 1, taken - 1)
+    assert controls.frame_slider.max == taken - 1
+    assert shows_frame(controls, taken - 1)
     assert controls.status.value.startswith(f'Stopped at t = {controls.trajectory.times[-1]:.2f}')

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import ipywidgets as widgets
 
 from threebody.chaos import BodyField
-from threebody.plots import figure_png, plot_trajectory
+from threebody.plots import figure_png, plot_orbit_frame
 from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import Body, RunConfig, Trajectory, run, sample_times
 
@@ -26,12 +26,16 @@ CONTROLS_RUN = RunConfig(duration=70.0, sample_interval=0.05)
 # sliders make head-on falls easy to set up, and those stall ias15; the closest pass of either
 # preset is above 1e-4
 MIN_DISTANCE = 1e-5
+# 0.2 time units a frame at the play control's 100 ms interval, which a frame renders well within
+FRAME_STEP = 4
 
 
 @dataclass
 class SimulationControls:
     preset: widgets.Dropdown
     sliders: list[dict[BodyField, widgets.FloatSlider]]
+    play: widgets.Play
+    frame_slider: widgets.IntSlider
     status: widgets.Label
     image: widgets.Image
     view: widgets.VBox
@@ -75,8 +79,17 @@ def recompute(controls: SimulationControls) -> None:
 
 
 def show_run(controls: SimulationControls) -> None:
+    last = len(controls.trajectory.times) - 1
+    # a shorter run pulls the play position back to its last sample
+    controls.play.max = last
+    controls.frame_slider.max = last
     controls.status.value = run_note(controls.trajectory)
-    controls.image.value = figure_png(plot_trajectory(controls.trajectory))
+    show_frame(controls)
+
+
+def show_frame(controls: SimulationControls) -> None:
+    frame = plot_orbit_frame(controls.trajectory, controls.play.value)
+    controls.image.value = figure_png(frame)
 
 
 def load_preset(controls: SimulationControls) -> None:
@@ -99,18 +112,30 @@ def simulation_controls(preset: str) -> SimulationControls:
         for index, body_sliders in enumerate(sliders)
     ]
     dropdown = widgets.Dropdown(options=list(PRESETS), value=preset, description='preset')
+    trajectory = run(slider_bodies(sliders), CONTROLS_RUN, MIN_DISTANCE)
+    last = len(trajectory.times) - 1
+    # the play control steps in the browser, so its own stop button resets; a reset sent from
+    # here could land before steps the browser had already sent
+    play = widgets.Play(value=last, min=0, max=last, step=FRAME_STEP, show_repeat=False)
+    frame_slider = widgets.IntSlider(value=last, min=0, max=last, description='sample')
+    widgets.jslink((play, 'value'), (frame_slider, 'value'))
     status = widgets.Label()
     image = widgets.Image(format='png')
     controls = SimulationControls(
         preset=dropdown,
         sliders=sliders,
+        play=play,
+        frame_slider=frame_slider,
         status=status,
         image=image,
-        view=widgets.VBox([dropdown, widgets.HBox(columns), status, image]),
-        trajectory=run(slider_bodies(sliders), CONTROLS_RUN, MIN_DISTANCE),
+        view=widgets.VBox(
+            [dropdown, widgets.HBox(columns), widgets.HBox([play, frame_slider]), status, image]
+        ),
+        trajectory=trajectory,
     )
     show_run(controls)
     dropdown.observe(lambda change: load_preset(controls), names='value')
+    play.observe(lambda change: show_frame(controls), names='value')
     for body_sliders in sliders:
         for slider in body_sliders.values():
             slider.observe(lambda change: recompute(controls), names='value')
