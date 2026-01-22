@@ -1,8 +1,10 @@
+import socket
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import ipywidgets as widgets
 import numpy as np
+import rebound
 from numpy.typing import NDArray
 
 from threebody.chaos import BodyField, perturb, phase_space_separation
@@ -12,6 +14,7 @@ from threebody.simulation import (
     Body,
     RunConfig,
     Trajectory,
+    build_simulation,
     first_samples,
     relative_energy_error,
     run,
@@ -58,9 +61,11 @@ class SimulationControls:
     separation_readout: widgets.Label
     image: widgets.Image
     view: widgets.VBox
+    bodies: list[Body]
     original: Trajectory
     nudged: Trajectory
     separation: NDArray[np.float64]
+    viewer: rebound.Simulation | None = None
     loading_preset: bool = False
 
 
@@ -122,13 +127,15 @@ def run_note(original: Trajectory, nudged: Trajectory) -> str:
 def recompute(controls: SimulationControls) -> None:
     if controls.loading_preset:
         return
-    original, nudged = twin_runs(slider_bodies(controls.sliders), controls.nudge.value)
+    bodies = slider_bodies(controls.sliders)
+    original, nudged = twin_runs(bodies, controls.nudge.value)
     if len(original.times) == 0:
         controls.status.value = (
             f'Two bodies start within {MIN_DISTANCE:.0e} of each other, so there is nothing to '
             'run. The plot still shows the last run.'
         )
         return
+    controls.bodies = bodies
     controls.original = original
     controls.nudged = nudged
     show_run(controls)
@@ -154,6 +161,40 @@ def show_frame(controls: SimulationControls) -> None:
         f'Phase space separation at t = {controls.original.times[index]:.2f}: '
         f'{controls.separation[index]:.2e}'
     )
+    if controls.viewer is not None:
+        show_sample(controls.viewer, controls.bodies, controls.original, index)
+
+
+def show_sample(
+    viewer: rebound.Simulation, bodies: list[Body], trajectory: Trajectory, index: int
+) -> None:
+    # the viewer serves whatever state the simulation holds, so this shows without integrating
+    viewer.t = float(trajectory.times[index])
+    for particle, body, (x, y), (vx, vy) in zip(
+        viewer.particles,
+        bodies,
+        trajectory.positions[index],
+        trajectory.velocities[index],
+        strict=True,
+    ):
+        particle.m = body.mass
+        particle.x, particle.y = float(x), float(y)
+        particle.vx, particle.vy = float(vx), float(vy)
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        return int(probe.getsockname()[1])
+
+
+def start_viewer(controls: SimulationControls) -> rebound.Simulation:
+    viewer = build_simulation(controls.bodies)
+    show_sample(viewer, controls.bodies, controls.original, controls.play.value)
+    # a fresh port each time, so running the cell again never meets a server still running
+    viewer.start_server(port=free_port())
+    controls.viewer = viewer
+    return viewer
 
 
 def load_preset(controls: SimulationControls) -> None:
@@ -186,7 +227,8 @@ def simulation_controls(preset: str) -> SimulationControls:
         readout_format='.0e',
         continuous_update=False,
     )
-    original, nudged = twin_runs(slider_bodies(sliders), DEFAULT_NUDGE)
+    bodies = slider_bodies(sliders)
+    original, nudged = twin_runs(bodies, DEFAULT_NUDGE)
     separation = twin_separation(original, nudged)
     last = len(separation) - 1
     # the play control steps in the browser, so its own stop button resets; a reset sent from
@@ -223,6 +265,7 @@ def simulation_controls(preset: str) -> SimulationControls:
                 image,
             ]
         ),
+        bodies=bodies,
         original=original,
         nudged=nudged,
         separation=separation,

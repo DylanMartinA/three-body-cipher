@@ -1,5 +1,8 @@
+import socket
+
 import numpy as np
 import pytest
+import rebound
 
 from threebody import widgets
 from threebody.chaos import perturb, phase_space_separation
@@ -26,6 +29,7 @@ from threebody.widgets import (
     nudged_title,
     simulation_controls,
     slider_bodies,
+    start_viewer,
 )
 
 
@@ -213,3 +217,52 @@ def test_two_bodies_starting_in_the_same_place_keep_the_last_run_on_screen() -> 
     controls.sliders[2]['y'].value = 2.0
     assert controls.original.positions[0, 2, 1] == 2.0
     assert controls.status.value.startswith('Largest relative energy error')
+
+
+def started_viewer(
+    controls: widgets.SimulationControls, monkeypatch: pytest.MonkeyPatch
+) -> tuple[rebound.Simulation, list[int]]:
+    # no server in tests: it listens on the network and fetches rebound.html when that is missing
+    ports: list[int] = []
+    monkeypatch.setattr(rebound.Simulation, 'start_server', lambda viewer, port: ports.append(port))
+    return start_viewer(controls), ports
+
+
+def viewer_matches(
+    viewer: rebound.Simulation, controls: widgets.SimulationControls, index: int
+) -> bool:
+    state = [(p.m, p.x, p.y, p.vx, p.vy) for p in viewer.particles]
+    expected = [
+        (
+            body.mass,
+            *controls.original.positions[index, number],
+            *controls.original.velocities[index, number],
+        )
+        for number, body in enumerate(slider_bodies(controls.sliders))
+    ]
+    return viewer.t == controls.original.times[index] and state == expected
+
+
+def test_the_viewer_starts_on_a_free_port_at_the_current_sample(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    controls = simulation_controls('pythagorean')
+    controls.play.value = 200
+    viewer, ports = started_viewer(controls, monkeypatch)
+    assert controls.viewer is viewer
+    assert viewer_matches(viewer, controls, 200)
+    (port,) = ports
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', port))
+
+
+def test_the_viewer_follows_the_play_position_and_reruns(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    controls = simulation_controls('pythagorean')
+    viewer, _ = started_viewer(controls, monkeypatch)
+    controls.play.value = 500
+    assert viewer_matches(viewer, controls, 500)
+    controls.sliders[0]['mass'].value = 3.5
+    assert viewer.particles[0].m == 3.5
+    assert viewer_matches(viewer, controls, 500)
