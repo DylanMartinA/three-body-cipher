@@ -4,7 +4,14 @@ import pytest
 from threebody import widgets
 from threebody.plots import figure_png, plot_orbit_frame
 from threebody.presets import figure_eight, pythagorean
-from threebody.simulation import Body, RunConfig, Trajectory, run, sample_times
+from threebody.simulation import (
+    Body,
+    RunConfig,
+    Trajectory,
+    relative_energy_error,
+    run,
+    sample_times,
+)
 from threebody.widgets import (
     CONTROLS_RUN,
     FIELDS,
@@ -55,7 +62,12 @@ def test_the_first_run_is_the_presets_run_shown_to_its_last_sample() -> None:
     assert (controls.frame_slider.max, controls.frame_slider.value) == (last, last)
     assert controls.play.step == FRAME_STEP
     assert shows_frame(controls, last)
-    assert controls.status.value == ''
+
+
+def test_the_status_line_reads_out_the_largest_energy_error() -> None:
+    controls = simulation_controls('pythagorean')
+    largest = relative_energy_error(run(pythagorean(), CONTROLS_RUN)).max()
+    assert controls.status.value == f'Largest relative energy error over the run: {largest:.1e}.'
 
 
 def test_moving_the_play_position_draws_that_frame() -> None:
@@ -115,4 +127,24 @@ def test_a_head_on_fall_stops_the_run_and_says_so(monkeypatch: pytest.MonkeyPatc
     assert (controls.play.max, controls.play.value) == (taken - 1, taken - 1)
     assert controls.frame_slider.max == taken - 1
     assert shows_frame(controls, taken - 1)
-    assert controls.status.value.startswith(f'Stopped at t = {controls.trajectory.times[-1]:.2f}')
+    largest = relative_energy_error(controls.trajectory).max()
+    assert controls.status.value.startswith(
+        f'Largest relative energy error over the run: {largest:.1e}. '
+        f'Stopped at t = {controls.trajectory.times[-1]:.2f}:'
+    )
+
+
+def test_two_bodies_starting_in_the_same_place_keep_the_last_run_on_screen() -> None:
+    controls = simulation_controls('pythagorean')
+    controls.sliders[2]['x'].value = 1.0
+    last_run = controls.trajectory
+    last_image = controls.image.value
+    # body 1 starts at (1, 3)
+    controls.sliders[2]['y'].value = 3.0
+    assert controls.trajectory is last_run
+    assert controls.image.value == last_image
+    assert controls.play.max == len(last_run.times) - 1
+    assert controls.status.value.startswith(f'Two bodies start within {MIN_DISTANCE:.0e}')
+    controls.sliders[2]['y'].value = 2.0
+    assert controls.trajectory.positions[0, 2, 1] == 2.0
+    assert controls.status.value.startswith('Largest relative energy error')

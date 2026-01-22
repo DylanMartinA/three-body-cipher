@@ -6,7 +6,14 @@ import ipywidgets as widgets
 from threebody.chaos import BodyField
 from threebody.plots import figure_png, plot_orbit_frame
 from threebody.presets import figure_eight, pythagorean
-from threebody.simulation import Body, RunConfig, Trajectory, run, sample_times
+from threebody.simulation import (
+    Body,
+    RunConfig,
+    Trajectory,
+    relative_energy_error,
+    run,
+    sample_times,
+)
 
 PRESETS: dict[str, Callable[[], list[Body]]] = {
     'figure eight': figure_eight,
@@ -63,10 +70,12 @@ def slider_bodies(sliders: list[dict[BodyField, widgets.FloatSlider]]) -> list[B
 
 
 def run_note(trajectory: Trajectory) -> str:
+    error = float(relative_energy_error(trajectory).max())
+    note = f'Largest relative energy error over the run: {error:.1e}.'
     if len(trajectory.times) == len(sample_times(CONTROLS_RUN)):
-        return ''
+        return note
     return (
-        f'Stopped at t = {trajectory.times[-1]:.2f}: two bodies came within '
+        f'{note} Stopped at t = {trajectory.times[-1]:.2f}: two bodies came within '
         f'{MIN_DISTANCE:.0e} just after, and a pass that close can stall the integrator.'
     )
 
@@ -74,7 +83,14 @@ def run_note(trajectory: Trajectory) -> str:
 def recompute(controls: SimulationControls) -> None:
     if controls.loading_preset:
         return
-    controls.trajectory = run(slider_bodies(controls.sliders), CONTROLS_RUN, MIN_DISTANCE)
+    trajectory = run(slider_bodies(controls.sliders), CONTROLS_RUN, MIN_DISTANCE)
+    if len(trajectory.times) == 0:
+        controls.status.value = (
+            f'Two bodies start within {MIN_DISTANCE:.0e} of each other, so there is nothing to '
+            'run. The plot still shows the last run.'
+        )
+        return
+    controls.trajectory = trajectory
     show_run(controls)
 
 
