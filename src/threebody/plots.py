@@ -57,11 +57,7 @@ def plot_trajectory(trajectory: Trajectory) -> Figure:
     return figure
 
 
-def plot_orbit_frame(trajectory: Trajectory, index: int) -> Figure:
-    figure = Figure(layout='constrained')
-    axes = styled_axes(figure)
-    # the whole run sets the limits, so they hold still from frame to frame
-    axes.update_datalim(trajectory.positions.reshape(-1, 2))
+def draw_frame(axes: Axes, trajectory: Trajectory, index: int) -> None:
     for body, color in enumerate(SERIES_COLORS):
         x = trajectory.positions[: index + 1, body, 0]
         y = trajectory.positions[: index + 1, body, 1]
@@ -69,10 +65,38 @@ def plot_orbit_frame(trajectory: Trajectory, index: int) -> Figure:
         axes.plot(x[-1], y[-1], 'o', color=color, markersize=6)
         axes.annotate(str(body + 1), (x[-1], y[-1]), xytext=(6, 6), textcoords='offset points')
     axes.set_aspect('equal', adjustable='datalim')
-    axes.set_title(f't = {trajectory.times[index]:.2f}')
     axes.set_xlabel('x')
     axes.set_ylabel('y')
+
+
+def plot_orbit_frame(trajectory: Trajectory, index: int) -> Figure:
+    figure = Figure(layout='constrained')
+    axes = styled_axes(figure)
+    # the whole run sets the limits, so they hold still from frame to frame
+    axes.update_datalim(trajectory.positions.reshape(-1, 2))
+    draw_frame(axes, trajectory, index)
+    axes.set_title(f't = {trajectory.times[index]:.2f}')
     figure.legend(loc='outside right upper', frameon=False)
+    return figure
+
+
+def plot_twin_frame(
+    original: Trajectory, nudged: Trajectory, index: int, nudged_title: str
+) -> Figure:
+    figure = Figure(figsize=(10, 4.8), layout='constrained')
+    panels = figure.subplots(1, 2)
+    # both whole runs set the limits of both panels, so they match and hold still; sharing the
+    # axes instead would rule out the datalim aspect
+    reach = np.concatenate([original.positions, nudged.positions]).reshape(-1, 2)
+    for axes, trajectory, title in zip(
+        panels, (original, nudged), ('original', nudged_title), strict=True
+    ):
+        style(axes)
+        axes.update_datalim(reach)
+        draw_frame(axes, trajectory, index)
+        axes.set_title(title)
+    figure.suptitle(f't = {original.times[index]:.2f}')
+    figure.legend(*panels[0].get_legend_handles_labels(), loc='outside right upper', frameon=False)
     return figure
 
 

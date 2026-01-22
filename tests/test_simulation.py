@@ -12,6 +12,7 @@ from threebody.simulation import (
     RunConfig,
     Trajectory,
     build_simulation,
+    first_samples,
     relative_energy_error,
     run,
     sample_times,
@@ -150,6 +151,13 @@ def test_run_with_a_min_distance_it_never_reaches_matches_an_unguarded_run() -> 
     unguarded = run(pythagorean(), config)
     np.testing.assert_array_equal(guarded.positions, unguarded.positions)
     np.testing.assert_array_equal(guarded.velocities, unguarded.velocities)
+
+
+def test_first_samples_cuts_every_array_to_the_count() -> None:
+    trajectory = run(pythagorean(), RunConfig(duration=1.0, sample_interval=0.1))
+    first = first_samples(trajectory, 4)
+    for name in ('times', 'positions', 'velocities', 'energies'):
+        np.testing.assert_array_equal(getattr(first, name), getattr(trajectory, name)[:4])
 
 
 def test_initial_energy_matches_kinetic_plus_potential() -> None:

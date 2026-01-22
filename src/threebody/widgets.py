@@ -2,14 +2,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 import ipywidgets as widgets
+import numpy as np
+from numpy.typing import NDArray
 
-from threebody.chaos import BodyField
-from threebody.plots import figure_png, plot_orbit_frame
+from threebody.chaos import BodyField, perturb, phase_space_separation
+from threebody.plots import figure_png, plot_twin_frame
 from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import (
     Body,
     RunConfig,
     Trajectory,
+    first_samples,
     relative_energy_error,
     run,
     sample_times,
@@ -33,20 +36,31 @@ CONTROLS_RUN = RunConfig(duration=70.0, sample_interval=0.05)
 # sliders make head-on falls easy to set up, and those stall ias15; the closest pass of either
 # preset is above 1e-4
 MIN_DISTANCE = 1e-5
-# 0.2 time units a frame at the play control's 100 ms interval, which a frame renders well within
-FRAME_STEP = 4
+# a two panel frame takes about 140 ms to draw here, and frames sent faster than they draw queue
+# up and keep playing after pause
+PLAY_INTERVAL = 250
+# 0.25 time units a frame
+FRAME_STEP = 5
+# a velocity, since nudging the figure eight's positions or masses by 1e-14 or 1e-15 stalls ias15
+# at t = 0
+NUDGED_FIELD: BodyField = 'vx'
+DEFAULT_NUDGE = 1e-8
 
 
 @dataclass
 class SimulationControls:
     preset: widgets.Dropdown
     sliders: list[dict[BodyField, widgets.FloatSlider]]
+    nudge: widgets.FloatLogSlider
     play: widgets.Play
     frame_slider: widgets.IntSlider
     status: widgets.Label
+    separation_readout: widgets.Label
     image: widgets.Image
     view: widgets.VBox
-    trajectory: Trajectory
+    original: Trajectory
+    nudged: Trajectory
+    separation: NDArray[np.float64]
     loading_preset: bool = False
 
 
@@ -69,43 +83,77 @@ def slider_bodies(sliders: list[dict[BodyField, widgets.FloatSlider]]) -> list[B
     return [Body(**{field: body[field].value for field in FIELDS}) for body in sliders]
 
 
-def run_note(trajectory: Trajectory) -> str:
-    error = float(relative_energy_error(trajectory).max())
-    note = f'Largest relative energy error over the run: {error:.1e}.'
-    if len(trajectory.times) == len(sample_times(CONTROLS_RUN)):
+def twin_runs(bodies: list[Body], nudge: float) -> tuple[Trajectory, Trajectory]:
+    nudged = perturb(bodies, 0, NUDGED_FIELD, nudge)
+    return run(bodies, CONTROLS_RUN, MIN_DISTANCE), run(nudged, CONTROLS_RUN, MIN_DISTANCE)
+
+
+def twin_separation(original: Trajectory, nudged: Trajectory) -> NDArray[np.float64]:
+    shared = min(len(original.times), len(nudged.times))
+    return phase_space_separation(first_samples(original, shared), first_samples(nudged, shared))
+
+
+def nudged_title(nudge: float) -> str:
+    return f'body 1 {NUDGED_FIELD} nudged by {nudge:.0e}'
+
+
+def run_note(original: Trajectory, nudged: Trajectory) -> str:
+    original_error, nudged_error = (
+        float(relative_energy_error(trajectory).max()) for trajectory in (original, nudged)
+    )
+    note = (
+        f'Largest relative energy error: {original_error:.1e} in the original, '
+        f'{nudged_error:.1e} in the nudged copy.'
+    )
+    shared = min(len(original.times), len(nudged.times))
+    if shared == len(sample_times(CONTROLS_RUN)):
         return note
+    stopped = ' and '.join(
+        name
+        for name, trajectory in (('the original', original), ('the nudged copy', nudged))
+        if len(trajectory.times) == shared
+    )
     return (
-        f'{note} Stopped at t = {trajectory.times[-1]:.2f}: two bodies came within '
-        f'{MIN_DISTANCE:.0e} just after, and a pass that close can stall the integrator.'
+        f'{note} Stopped at t = {original.times[shared - 1]:.2f}: two bodies in {stopped} came '
+        f'within {MIN_DISTANCE:.0e} just after, and a pass that close can stall the integrator.'
     )
 
 
 def recompute(controls: SimulationControls) -> None:
     if controls.loading_preset:
         return
-    trajectory = run(slider_bodies(controls.sliders), CONTROLS_RUN, MIN_DISTANCE)
-    if len(trajectory.times) == 0:
+    original, nudged = twin_runs(slider_bodies(controls.sliders), controls.nudge.value)
+    if len(original.times) == 0:
         controls.status.value = (
             f'Two bodies start within {MIN_DISTANCE:.0e} of each other, so there is nothing to '
             'run. The plot still shows the last run.'
         )
         return
-    controls.trajectory = trajectory
+    controls.original = original
+    controls.nudged = nudged
     show_run(controls)
 
 
 def show_run(controls: SimulationControls) -> None:
-    last = len(controls.trajectory.times) - 1
+    controls.separation = twin_separation(controls.original, controls.nudged)
+    last = len(controls.separation) - 1
     # a shorter run pulls the play position back to its last sample
     controls.play.max = last
     controls.frame_slider.max = last
-    controls.status.value = run_note(controls.trajectory)
+    controls.status.value = run_note(controls.original, controls.nudged)
     show_frame(controls)
 
 
 def show_frame(controls: SimulationControls) -> None:
-    frame = plot_orbit_frame(controls.trajectory, controls.play.value)
+    index = controls.play.value
+    frame = plot_twin_frame(
+        controls.original, controls.nudged, index, nudged_title(controls.nudge.value)
+    )
     controls.image.value = figure_png(frame)
+    controls.separation_readout.value = (
+        f'Phase space separation at t = {controls.original.times[index]:.2f}: '
+        f'{controls.separation[index]:.2e}'
+    )
 
 
 def load_preset(controls: SimulationControls) -> None:
@@ -128,29 +176,60 @@ def simulation_controls(preset: str) -> SimulationControls:
         for index, body_sliders in enumerate(sliders)
     ]
     dropdown = widgets.Dropdown(options=list(PRESETS), value=preset, description='preset')
-    trajectory = run(slider_bodies(sliders), CONTROLS_RUN, MIN_DISTANCE)
-    last = len(trajectory.times) - 1
+    nudge = widgets.FloatLogSlider(
+        value=DEFAULT_NUDGE,
+        base=10,
+        min=-15,
+        max=-1,
+        step=1,
+        description='nudge',
+        readout_format='.0e',
+        continuous_update=False,
+    )
+    original, nudged = twin_runs(slider_bodies(sliders), DEFAULT_NUDGE)
+    separation = twin_separation(original, nudged)
+    last = len(separation) - 1
     # the play control steps in the browser, so its own stop button resets; a reset sent from
     # here could land before steps the browser had already sent
-    play = widgets.Play(value=last, min=0, max=last, step=FRAME_STEP, show_repeat=False)
+    play = widgets.Play(
+        value=last,
+        min=0,
+        max=last,
+        step=FRAME_STEP,
+        interval=PLAY_INTERVAL,
+        show_repeat=False,
+    )
     frame_slider = widgets.IntSlider(value=last, min=0, max=last, description='sample')
     widgets.jslink((play, 'value'), (frame_slider, 'value'))
     status = widgets.Label()
+    separation_readout = widgets.Label()
     image = widgets.Image(format='png')
     controls = SimulationControls(
         preset=dropdown,
         sliders=sliders,
+        nudge=nudge,
         play=play,
         frame_slider=frame_slider,
         status=status,
+        separation_readout=separation_readout,
         image=image,
         view=widgets.VBox(
-            [dropdown, widgets.HBox(columns), widgets.HBox([play, frame_slider]), status, image]
+            [
+                widgets.HBox([dropdown, nudge]),
+                widgets.HBox(columns),
+                widgets.HBox([play, frame_slider]),
+                status,
+                separation_readout,
+                image,
+            ]
         ),
-        trajectory=trajectory,
+        original=original,
+        nudged=nudged,
+        separation=separation,
     )
     show_run(controls)
     dropdown.observe(lambda change: load_preset(controls), names='value')
+    nudge.observe(lambda change: recompute(controls), names='value')
     play.observe(lambda change: show_frame(controls), names='value')
     for body_sliders in sliders:
         for slider in body_sliders.values():

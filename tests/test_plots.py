@@ -3,7 +3,7 @@ from dataclasses import replace
 import numpy as np
 from matplotlib.patches import Rectangle
 
-from threebody.chaos import LyapunovEstimate
+from threebody.chaos import LyapunovEstimate, perturb
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import DEFAULT_KEYSTREAM, sampling_window
 from threebody.plots import (
@@ -24,6 +24,7 @@ from threebody.plots import (
     plot_separation_sweep,
     plot_throughput,
     plot_trajectory,
+    plot_twin_frame,
 )
 from threebody.presets import figure_eight, pythagorean
 from threebody.seeding import NONCE_SIZE, derive_bodies
@@ -79,6 +80,36 @@ def test_plot_orbit_frame_keeps_the_limits_of_the_whole_run() -> None:
     x, y = trajectory.positions[..., 0], trajectory.positions[..., 1]
     assert low_x <= x.min() and x.max() <= high_x
     assert low_y <= y.min() and y.max() <= high_y
+
+
+def test_plot_twin_frame_draws_each_run_in_its_own_panel_up_to_the_frame() -> None:
+    config = RunConfig(duration=5.0, sample_interval=0.1)
+    original = run(pythagorean(), config)
+    nudged = run(perturb(pythagorean(), 0, 'vx', 0.1), config)
+    figure = plot_twin_frame(original, nudged, 20, 'nudged')
+    assert [axes.get_title() for axes in figure.axes] == ['original', 'nudged']
+    assert figure.get_suptitle() == 't = 2.00'
+    for axes, trajectory in zip(figure.axes, (original, nudged), strict=True):
+        paths = [line for line in axes.get_lines() if str(line.get_label()).startswith('body')]
+        for body, path in enumerate(paths):
+            np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:21, body])
+
+
+def test_plot_twin_frame_gives_both_panels_the_limits_of_both_runs() -> None:
+    config = RunConfig(duration=5.0, sample_interval=0.1)
+    original = run(pythagorean(), config)
+    nudged = run(perturb(pythagorean(), 0, 'vx', 0.1), config)
+    figure = plot_twin_frame(original, nudged, 0, 'nudged')
+    figure_png(figure)
+    left, right = figure.axes
+    np.testing.assert_allclose(
+        [left.get_xlim(), left.get_ylim()], [right.get_xlim(), right.get_ylim()], rtol=1e-12
+    )
+    both = np.concatenate([original.positions, nudged.positions])
+    low_x, high_x = left.get_xlim()
+    low_y, high_y = left.get_ylim()
+    assert low_x <= both[..., 0].min() and both[..., 0].max() <= high_x
+    assert low_y <= both[..., 1].min() and both[..., 1].max() <= high_y
 
 
 def test_plot_derived_orbits_draws_the_window_each_seed_and_nonce_derive() -> None:
