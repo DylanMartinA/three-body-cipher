@@ -5,3 +5,6 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .ipynb_checkpoints/
+
+# fetched by rebound's web viewer the first time it starts
+rebound.html

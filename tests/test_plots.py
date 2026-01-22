@@ -1,15 +1,14 @@
-import io
 from dataclasses import replace
 
 import numpy as np
-from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
 
-from threebody.chaos import LyapunovEstimate
+from threebody.chaos import LyapunovEstimate, perturb
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import DEFAULT_KEYSTREAM, sampling_window
 from threebody.plots import (
     bit_image,
+    figure_png,
     plot_bit_images,
     plot_byte_histograms,
     plot_derived_orbits,
@@ -17,6 +16,7 @@ from threebody.plots import (
     plot_failing_tests,
     plot_log_stretch,
     plot_lyapunov,
+    plot_orbit_frame,
     plot_p_value_against_drift,
     plot_p_value_histograms,
     plot_parting_times,
@@ -24,6 +24,7 @@ from threebody.plots import (
     plot_separation_sweep,
     plot_throughput,
     plot_trajectory,
+    plot_twin_frame,
 )
 from threebody.presets import figure_eight, pythagorean
 from threebody.seeding import NONCE_SIZE, derive_bodies
@@ -38,13 +39,6 @@ SHORT_PARAMS = replace(
 )
 
 
-def render_png(figure: Figure) -> bytes:
-    # a bare Figure saves png through the agg canvas whatever the default backend is
-    buffer = io.BytesIO()
-    figure.savefig(buffer, format='png')
-    return buffer.getvalue()
-
-
 def test_plot_trajectory_draws_a_path_per_body() -> None:
     trajectory = run(figure_eight(), RunConfig(duration=1.0, sample_interval=0.1))
     figure = plot_trajectory(trajectory)
@@ -57,7 +51,65 @@ def test_plot_trajectory_draws_a_path_per_body() -> None:
 
 def test_plot_trajectory_renders_with_agg() -> None:
     trajectory = run(figure_eight(), RunConfig(duration=1.0, sample_interval=0.1))
-    assert render_png(plot_trajectory(trajectory)).startswith(b'\x89PNG')
+    assert figure_png(plot_trajectory(trajectory)).startswith(b'\x89PNG')
+
+
+def test_plot_orbit_frame_draws_each_path_up_to_the_frame_and_marks_where_it_is() -> None:
+    trajectory = run(pythagorean(), RunConfig(duration=5.0, sample_interval=0.1))
+    figure = plot_orbit_frame(trajectory, 20)
+    (axes,) = figure.axes
+    paths = [line for line in axes.get_lines() if str(line.get_label()).startswith('body')]
+    assert len(paths) == 3
+    for body, path in enumerate(paths):
+        np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:21, body])
+    markers = [line for line in axes.get_lines() if line.get_marker() == 'o']
+    for body, marker in enumerate(markers):
+        np.testing.assert_array_equal(marker.get_xydata(), [trajectory.positions[20, body]])
+    assert axes.get_title() == 't = 2.00'
+
+
+def test_plot_orbit_frame_keeps_the_limits_of_the_whole_run() -> None:
+    trajectory = run(pythagorean(), RunConfig(duration=5.0, sample_interval=0.1))
+    first, later = plot_orbit_frame(trajectory, 0), plot_orbit_frame(trajectory, 40)
+    figure_png(first)
+    figure_png(later)
+    assert first.axes[0].get_xlim() == later.axes[0].get_xlim()
+    assert first.axes[0].get_ylim() == later.axes[0].get_ylim()
+    low_x, high_x = first.axes[0].get_xlim()
+    low_y, high_y = first.axes[0].get_ylim()
+    x, y = trajectory.positions[..., 0], trajectory.positions[..., 1]
+    assert low_x <= x.min() and x.max() <= high_x
+    assert low_y <= y.min() and y.max() <= high_y
+
+
+def test_plot_twin_frame_draws_each_run_in_its_own_panel_up_to_the_frame() -> None:
+    config = RunConfig(duration=5.0, sample_interval=0.1)
+    original = run(pythagorean(), config)
+    nudged = run(perturb(pythagorean(), 0, 'vx', 0.1), config)
+    figure = plot_twin_frame(original, nudged, 20, 'nudged')
+    assert [axes.get_title() for axes in figure.axes] == ['original', 'nudged']
+    assert figure.get_suptitle() == 't = 2.00'
+    for axes, trajectory in zip(figure.axes, (original, nudged), strict=True):
+        paths = [line for line in axes.get_lines() if str(line.get_label()).startswith('body')]
+        for body, path in enumerate(paths):
+            np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:21, body])
+
+
+def test_plot_twin_frame_gives_both_panels_the_limits_of_both_runs() -> None:
+    config = RunConfig(duration=5.0, sample_interval=0.1)
+    original = run(pythagorean(), config)
+    nudged = run(perturb(pythagorean(), 0, 'vx', 0.1), config)
+    figure = plot_twin_frame(original, nudged, 0, 'nudged')
+    figure_png(figure)
+    left, right = figure.axes
+    np.testing.assert_allclose(
+        [left.get_xlim(), left.get_ylim()], [right.get_xlim(), right.get_ylim()], rtol=1e-12
+    )
+    both = np.concatenate([original.positions, nudged.positions])
+    low_x, high_x = left.get_xlim()
+    low_y, high_y = left.get_ylim()
+    assert low_x <= both[..., 0].min() and both[..., 0].max() <= high_x
+    assert low_y <= both[..., 1].min() and both[..., 1].max() <= high_y
 
 
 def test_plot_derived_orbits_draws_the_window_each_seed_and_nonce_derive() -> None:
@@ -83,7 +135,7 @@ def test_plot_derived_orbits_has_one_legend_entry_per_body() -> None:
 
 def test_plot_derived_orbits_renders_with_agg() -> None:
     figure = plot_derived_orbits({'only': (SEED, NONCE)}, SHORT_PARAMS)
-    assert render_png(figure).startswith(b'\x89PNG')
+    assert figure_png(figure).startswith(b'\x89PNG')
 
 
 def test_plot_energy_error_draws_error_against_time_on_a_log_scale() -> None:
@@ -98,7 +150,7 @@ def test_plot_energy_error_draws_error_against_time_on_a_log_scale() -> None:
 
 def test_plot_energy_error_renders_with_agg() -> None:
     trajectory = run(pythagorean(), RunConfig(duration=20.0, sample_interval=0.1))
-    assert render_png(plot_energy_error(trajectory)).startswith(b'\x89PNG')
+    assert figure_png(plot_energy_error(trajectory)).startswith(b'\x89PNG')
 
 
 def test_plot_separation_draws_separation_on_a_log_scale() -> None:
@@ -113,7 +165,7 @@ def test_plot_separation_draws_separation_on_a_log_scale() -> None:
 
 def test_plot_separation_renders_with_agg() -> None:
     times = np.linspace(0.0, 10.0, 11)
-    assert render_png(plot_separation(times, 1e-8 * np.exp(times))).startswith(b'\x89PNG')
+    assert figure_png(plot_separation(times, 1e-8 * np.exp(times))).startswith(b'\x89PNG')
 
 
 def test_plot_separation_sweep_draws_each_nudge_largest_first() -> None:
@@ -132,7 +184,7 @@ def test_plot_separation_sweep_draws_each_nudge_largest_first() -> None:
 def test_plot_separation_sweep_renders_with_agg() -> None:
     times = np.linspace(0.0, 10.0, 11)
     separations = {nudge: nudge * np.exp(times) for nudge in [1e-13, 1e-10, 1e-7, 1e-4]}
-    assert render_png(plot_separation_sweep(times, separations)).startswith(b'\x89PNG')
+    assert figure_png(plot_separation_sweep(times, separations)).startswith(b'\x89PNG')
 
 
 def test_plot_lyapunov_draws_the_estimate_against_time() -> None:
@@ -148,7 +200,7 @@ def test_plot_lyapunov_draws_the_estimate_against_time() -> None:
 def test_plot_lyapunov_renders_with_agg() -> None:
     times = np.linspace(0.1, 2.0, 20)
     estimate = LyapunovEstimate(times=times, exponents=1.0 / times)
-    assert render_png(plot_lyapunov(estimate)).startswith(b'\x89PNG')
+    assert figure_png(plot_lyapunov(estimate)).startswith(b'\x89PNG')
 
 
 def test_bit_image_lays_bits_out_in_rows_and_drops_a_partial_row() -> None:
@@ -163,7 +215,7 @@ def test_plot_bit_images_shows_each_stream_in_its_own_panel() -> None:
     for axes, (stream, row_bits) in zip(figure.axes, streams.values(), strict=True):
         (image,) = axes.get_images()
         np.testing.assert_array_equal(image.get_array(), bit_image(stream, row_bits)[:3])
-    assert render_png(figure).startswith(b'\x89PNG')
+    assert figure_png(figure).startswith(b'\x89PNG')
 
 
 def test_plot_byte_histograms_counts_every_byte_value() -> None:
@@ -174,7 +226,7 @@ def test_plot_byte_histograms_counts_every_byte_value() -> None:
         np.testing.assert_array_equal(heights, np.bincount(list(stream), minlength=256))
         (uniform,) = axes.get_lines()
         np.testing.assert_array_equal(uniform.get_ydata(), [len(stream) / 256] * 2)
-    assert render_png(figure).startswith(b'\x89PNG')
+    assert figure_png(figure).startswith(b'\x89PNG')
 
 
 def test_plot_p_value_histograms_bins_each_source_in_tenths() -> None:
@@ -186,7 +238,7 @@ def test_plot_p_value_histograms_bins_each_source_in_tenths() -> None:
         np.testing.assert_array_equal(heights, np.histogram(values, bins=10, range=(0, 1))[0])
         (even,) = axes.get_lines()
         np.testing.assert_array_equal(even.get_ydata(), [len(values) / 10] * 2)
-    assert render_png(figure).startswith(b'\x89PNG')
+    assert figure_png(figure).startswith(b'\x89PNG')
 
 
 def test_plot_p_value_against_drift_puts_both_on_log_scales() -> None:
@@ -199,7 +251,7 @@ def test_plot_p_value_against_drift_puts_both_on_log_scales() -> None:
     (threshold,) = axes.get_lines()
     np.testing.assert_array_equal(threshold.get_xdata(), [1e-2, 1e-2])
     assert (axes.get_xscale(), axes.get_yscale()) == ('log', 'log')
-    assert render_png(figure).startswith(b'\x89PNG')
+    assert figure_png(figure).startswith(b'\x89PNG')
 
 
 def test_plot_log_stretch_sorts_the_configs_and_splits_the_broken_ones() -> None:
@@ -213,7 +265,7 @@ def test_plot_log_stretch_sorts_the_configs_and_splits_the_broken_ones() -> None
     assert [np.asarray(line.get_ydata())[0] for line in axes.get_lines()] == [5.0, 20.0]
     (legend,) = figure.legends
     assert [text.get_text() for text in legend.get_texts()] == ['energy kept', 'energy broken']
-    assert render_png(figure).startswith(b'\x89PNG')
+    assert figure_png(figure).startswith(b'\x89PNG')
 
 
 def test_plot_parting_times_draws_a_sorted_column_and_median_per_nudge() -> None:
@@ -227,7 +279,7 @@ def test_plot_parting_times_draws_a_sorted_column_and_median_per_nudge() -> None
     medians = [np.asarray(line.get_ydata())[0] for line in axes.get_lines()]
     assert medians == [2.0, 0.0]
     assert [label.get_text() for label in axes.get_xticklabels()] == ['1 ulp', '1e-12']
-    assert render_png(figure).startswith(b'\x89PNG')
+    assert figure_png(figure).startswith(b'\x89PNG')
 
 
 def test_plot_failing_tests_draws_one_line_per_group() -> None:
@@ -239,7 +291,7 @@ def test_plot_failing_tests_draws_one_line_per_group() -> None:
         np.testing.assert_array_equal(line.get_xydata(), np.column_stack([bits, counts]))
     (legend,) = figure.legends
     assert [text.get_text() for text in legend.get_texts()] == list(failing)
-    assert render_png(figure).startswith(b'\x89PNG')
+    assert figure_png(figure).startswith(b'\x89PNG')
 
 
 def test_plot_throughput_draws_one_bar_per_source_on_a_log_scale() -> None:
@@ -250,4 +302,4 @@ def test_plot_throughput_draws_one_bar_per_source_on_a_log_scale() -> None:
     assert widths == [3e4, 2e9]
     assert [label.get_text() for label in axes.get_yticklabels()] == ['slow', 'fast']
     assert axes.get_xscale() == 'log'
-    assert render_png(figure).startswith(b'\x89PNG')
+    assert figure_png(figure).startswith(b'\x89PNG')
