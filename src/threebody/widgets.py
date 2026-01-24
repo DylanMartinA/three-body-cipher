@@ -1,4 +1,5 @@
 import hashlib
+import html
 import socket
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -9,6 +10,7 @@ import rebound
 from numpy.typing import NDArray
 
 from threebody.chaos import BodyField, perturb, phase_space_separation
+from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import (
     bits_per_sample,
@@ -316,11 +318,15 @@ class DemoPanel:
     image: widgets.Image
     message: widgets.Textarea
     usage: widgets.Label
+    encrypt_button: widgets.Button
+    decrypt_button: widgets.Button
     ciphertext: widgets.HTML
+    decrypted: widgets.HTML
     view: widgets.VBox
     bodies: list[Body]
     window: Trajectory
     stream: bytes
+    sealed: bytes = b''
 
 
 def derived_table(bodies: list[Body]) -> str:
@@ -349,7 +355,7 @@ def derive_demo(panel: DemoPanel) -> None:
 def show_derivation(panel: DemoPanel) -> None:
     panel.derived.value = derived_table(panel.bodies)
     show_key_frame(panel)
-    show_ciphertext(panel)
+    show_usage(panel)
 
 
 def show_key_frame(panel: DemoPanel) -> None:
@@ -369,20 +375,42 @@ def usage_note(message: bytes, window: Trajectory) -> str:
     )
 
 
-def show_ciphertext(panel: DemoPanel) -> None:
+def show_usage(panel: DemoPanel) -> None:
     message = panel.message.value.encode()
-    if len(message) > len(panel.stream):
+    over_cap = len(message) > len(panel.stream)
+    panel.encrypt_button.disabled = over_cap
+    if over_cap:
         panel.usage.value = (
             f'The message is {len(message)} bytes, over the {len(panel.stream)} byte cap.'
         )
-        panel.ciphertext.value = ''
-        return
-    body = bytes(byte ^ key for byte, key in zip(message, panel.stream, strict=False))
-    panel.usage.value = usage_note(message, panel.window)
-    panel.ciphertext.value = (
-        '<pre style="white-space: pre-wrap; word-break: break-all">'
-        f'nonce {panel.nonce.value.hex()}\nbody  {body.hex()}</pre>'
+    else:
+        panel.usage.value = usage_note(message, panel.window)
+
+
+def preformatted(text: str) -> str:
+    escaped = html.escape(text)
+    return f'<pre style="white-space: pre-wrap; word-break: break-all">{escaped}</pre>'
+
+
+def encrypt_message(panel: DemoPanel) -> None:
+    message = panel.message.value.encode()
+    panel.sealed = encrypt(panel.seed.value, panel.nonce.value, message, DEFAULT_PARAMS)
+    nonce, body = panel.sealed[:NONCE_SIZE], panel.sealed[NONCE_SIZE:]
+    panel.ciphertext.value = preformatted(
+        f'encrypted with {panel.seed.label} and {panel.nonce.label}\n'
+        f'nonce {nonce.hex()}\nbody  {body.hex()}'
     )
+    panel.decrypted.value = ''
+
+
+def decrypt_message(panel: DemoPanel) -> None:
+    # the nonce comes off the front of the ciphertext, whatever nonce is selected now
+    plaintext = decrypt(panel.seed.value, panel.sealed, DEFAULT_PARAMS)
+    try:
+        shown = f'as text:\n{plaintext.decode()}'
+    except UnicodeDecodeError:
+        shown = f'not valid UTF-8, so as a repr:\n{plaintext!r}'
+    panel.decrypted.value = preformatted(f'decrypted with {panel.seed.label}, {shown}')
 
 
 def demo_panel() -> DemoPanel:
@@ -404,7 +432,10 @@ def demo_panel() -> DemoPanel:
     image = widgets.Image(format='png')
     message = widgets.Textarea(value=DEFAULT_MESSAGE, description='message')
     usage = widgets.Label()
+    encrypt_button = widgets.Button(description='encrypt')
+    decrypt_button = widgets.Button(description='decrypt')
     ciphertext = widgets.HTML()
+    decrypted = widgets.HTML()
     panel = DemoPanel(
         seed=seed,
         nonce=nonce,
@@ -414,7 +445,10 @@ def demo_panel() -> DemoPanel:
         image=image,
         message=message,
         usage=usage,
+        encrypt_button=encrypt_button,
+        decrypt_button=decrypt_button,
         ciphertext=ciphertext,
+        decrypted=decrypted,
         view=widgets.VBox(
             [
                 widgets.HBox([seed, nonce]),
@@ -423,7 +457,9 @@ def demo_panel() -> DemoPanel:
                 image,
                 message,
                 usage,
+                widgets.HBox([encrypt_button, decrypt_button]),
                 ciphertext,
+                decrypted,
             ]
         ),
         bodies=bodies,
@@ -431,8 +467,11 @@ def demo_panel() -> DemoPanel:
         stream=stream,
     )
     show_derivation(panel)
+    encrypt_message(panel)
     seed.observe(lambda change: derive_demo(panel), names='value')
     nonce.observe(lambda change: derive_demo(panel), names='value')
     play.observe(lambda change: show_key_frame(panel), names='value')
-    message.observe(lambda change: show_ciphertext(panel), names='value')
+    message.observe(lambda change: show_usage(panel), names='value')
+    encrypt_button.on_click(lambda button: encrypt_message(panel))
+    decrypt_button.on_click(lambda button: decrypt_message(panel))
     return panel
