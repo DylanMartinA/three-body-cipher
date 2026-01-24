@@ -6,8 +6,12 @@ import rebound
 
 from threebody import widgets
 from threebody.chaos import perturb, phase_space_separation
-from threebody.plots import figure_png, plot_twin_frame
+from threebody.cipher import encrypt
+from threebody.config_files import DEFAULT_PARAMS
+from threebody.keystream import bits_per_sample, capacity, keystream, sampling_window
+from threebody.plots import figure_png, plot_keystream_frame, plot_twin_frame
 from threebody.presets import figure_eight, pythagorean
+from threebody.seeding import derive_bodies
 from threebody.simulation import (
     Body,
     RunConfig,
@@ -19,13 +23,17 @@ from threebody.simulation import (
 )
 from threebody.widgets import (
     CONTROLS_RUN,
+    DEFAULT_MESSAGE,
     DEFAULT_NUDGE,
+    DEMO_NONCES,
+    DEMO_SEEDS,
     FIELDS,
     FRAME_STEP,
     MIN_DISTANCE,
     PLAY_INTERVAL,
     PRESETS,
     SLIDER_RANGES,
+    demo_panel,
     nudged_title,
     simulation_controls,
     slider_bodies,
@@ -266,3 +274,86 @@ def test_the_viewer_follows_the_play_position_and_reruns(
     controls.sliders[0]['mass'].value = 3.5
     assert viewer.particles[0].m == 3.5
     assert viewer_matches(viewer, controls, 500)
+
+
+def shows_key_frame(panel: widgets.DemoPanel, index: int) -> bool:
+    row_bits = bits_per_sample(DEFAULT_PARAMS.keystream)
+    frame = plot_keystream_frame(panel.window, panel.stream, row_bits, index)
+    return bytes(panel.image.value) == figure_png(frame)
+
+
+def test_the_panel_starts_on_the_first_demo_pair_shown_to_the_last_sample() -> None:
+    panel = demo_panel()
+    seed, nonce = next(iter(DEMO_SEEDS.values())), next(iter(DEMO_NONCES.values()))
+    assert (panel.seed.value, panel.nonce.value) == (seed, nonce)
+    config = DEFAULT_PARAMS.keystream
+    bodies = derive_bodies(seed, nonce, DEFAULT_PARAMS.seeding, config)
+    assert panel.bodies == bodies
+    np.testing.assert_array_equal(
+        panel.window.positions, run(bodies, sampling_window(config)).positions
+    )
+    # the whole window, as the cipher's own keystream gives it
+    assert panel.stream == keystream(bodies, config, capacity(config))
+    last = len(panel.window.times) - 1
+    assert (panel.play.max, panel.play.value, panel.frame_slider.max) == (last, last, last)
+    assert shows_key_frame(panel, last)
+    for body in bodies:
+        assert f'<td>{body.mass:.6f}</td>' in panel.derived.value
+        assert f'<td>{body.vy:.6f}</td>' in panel.derived.value
+
+
+@pytest.mark.parametrize('nonce', list(DEMO_NONCES))
+@pytest.mark.parametrize('seed', list(DEMO_SEEDS))
+def test_choosing_a_demo_pair_derives_it(seed: str, nonce: str) -> None:
+    panel = demo_panel()
+    panel.seed.value = DEMO_SEEDS[seed]
+    panel.nonce.value = DEMO_NONCES[nonce]
+    expected = derive_bodies(
+        DEMO_SEEDS[seed], DEMO_NONCES[nonce], DEFAULT_PARAMS.seeding, DEFAULT_PARAMS.keystream
+    )
+    assert panel.bodies == expected
+    assert shows_key_frame(panel, panel.play.value)
+
+
+def test_the_ciphertext_is_what_encrypt_gives() -> None:
+    panel = demo_panel()
+    ciphertext = encrypt(
+        panel.seed.value, panel.nonce.value, DEFAULT_MESSAGE.encode(), DEFAULT_PARAMS
+    )
+    nonce, body = ciphertext[:16], ciphertext[16:]
+    assert panel.ciphertext.value.endswith(f'nonce {nonce.hex()}\nbody  {body.hex()}</pre>')
+
+
+def test_typing_a_message_updates_the_ciphertext_and_what_it_takes() -> None:
+    panel = demo_panel()
+    panel.message.value = 'x' * 100
+    body = bytes(byte ^ key for byte, key in zip(b'x' * 100, panel.stream[:100], strict=True))
+    assert f'body  {body.hex()}' in panel.ciphertext.value
+    # 32 bytes a sample from the hashed extractor
+    assert panel.usage.value == (
+        'The 100 byte message takes its keystream from the first 4 of 501 samples, '
+        't = 10.0 to 10.3.'
+    )
+
+
+def test_an_empty_message_takes_no_keystream() -> None:
+    panel = demo_panel()
+    panel.message.value = ''
+    assert panel.usage.value == 'An empty message takes no keystream.'
+    assert 'body  </pre>' in panel.ciphertext.value
+
+
+def test_a_message_over_the_cap_has_no_ciphertext() -> None:
+    panel = demo_panel()
+    panel.message.value = 'x' * (len(panel.stream) + 1)
+    assert (
+        panel.usage.value
+        == f'The message is {len(panel.stream) + 1} bytes, over the 16032 byte cap.'
+    )
+    assert panel.ciphertext.value == ''
+
+
+def test_moving_the_panels_play_position_draws_that_frame() -> None:
+    panel = demo_panel()
+    panel.play.value = 120
+    assert shows_key_frame(panel, 120)

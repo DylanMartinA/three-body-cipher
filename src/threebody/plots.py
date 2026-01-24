@@ -1,6 +1,7 @@
 import io
 
 import numpy as np
+from matplotlib import colormaps
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
@@ -178,6 +179,34 @@ def plot_bit_images(streams: dict[str, tuple[bytes, int]], rows: int) -> Figure:
         axes.set_title(title)
         axes.set_xlabel('bit within row')
     figure.axes[0].set_ylabel('row')
+    return figure
+
+
+def plot_keystream_frame(
+    trajectory: Trajectory, stream: bytes, row_bits: int, index: int
+) -> Figure:
+    figure = Figure(figsize=(10, 4.8), layout='constrained')
+    orbit, bits = figure.subplots(1, 2, width_ratios=(3, 2))
+    style(orbit)
+    orbit.update_datalim(trajectory.positions.reshape(-1, 2))
+    draw_frame(orbit, trajectory, index)
+    orbit.set_title(f't = {trajectory.times[index]:.2f}')
+    rows = bit_image(stream, row_bits)
+    not_taken = np.broadcast_to(np.arange(len(rows))[:, np.newaxis] > index, rows.shape)
+    # rows from samples not taken yet show in the grid color, apart from both bit values
+    palette = colormaps['binary'].with_extremes(bad=GRID_COLOR)
+    bits.imshow(
+        np.ma.masked_array(rows, mask=not_taken),
+        cmap=palette,
+        vmin=0,
+        vmax=1,
+        interpolation='nearest',
+        aspect='auto',
+    )
+    bits.set_title('keystream bits')
+    bits.set_xlabel('bit within sample')
+    bits.set_ylabel('sample')
+    figure.legend(*orbit.get_legend_handles_labels(), loc='outside right upper', frameon=False)
     return figure
 
 

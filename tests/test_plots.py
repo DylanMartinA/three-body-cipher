@@ -5,7 +5,7 @@ from matplotlib.patches import Rectangle
 
 from threebody.chaos import LyapunovEstimate, perturb
 from threebody.config_files import DEFAULT_PARAMS
-from threebody.keystream import DEFAULT_KEYSTREAM, sampling_window
+from threebody.keystream import DEFAULT_KEYSTREAM, keystream_from_run, sampling_window
 from threebody.plots import (
     bit_image,
     figure_png,
@@ -14,6 +14,7 @@ from threebody.plots import (
     plot_derived_orbits,
     plot_energy_error,
     plot_failing_tests,
+    plot_keystream_frame,
     plot_log_stretch,
     plot_lyapunov,
     plot_orbit_frame,
@@ -110,6 +111,23 @@ def test_plot_twin_frame_gives_both_panels_the_limits_of_both_runs() -> None:
     low_y, high_y = left.get_ylim()
     assert low_x <= both[..., 0].min() and both[..., 0].max() <= high_x
     assert low_y <= both[..., 1].min() and both[..., 1].max() <= high_y
+
+
+def test_plot_keystream_frame_shows_the_orbit_and_only_the_bits_taken_so_far() -> None:
+    window = run(pythagorean(), RunConfig(duration=2.0, sample_interval=0.1))
+    stream = keystream_from_run(window, DEFAULT_KEYSTREAM)
+    figure = plot_keystream_frame(window, stream, 256, 5)
+    orbit, bits = figure.axes
+    assert orbit.get_title() == 't = 0.50'
+    paths = [line for line in orbit.get_lines() if str(line.get_label()).startswith('body')]
+    np.testing.assert_array_equal(paths[0].get_xydata(), window.positions[:6, 0])
+    (image,) = bits.get_images()
+    shown = image.get_array()
+    assert isinstance(shown, np.ma.MaskedArray)
+    assert shown.shape == (len(window.times), 256)
+    np.testing.assert_array_equal(shown[:6], bit_image(stream, 256)[:6])
+    not_taken = np.ma.getmaskarray(shown)
+    assert not_taken[6:].all() and not not_taken[:6].any()
 
 
 def test_plot_derived_orbits_draws_the_window_each_seed_and_nonce_derive() -> None:

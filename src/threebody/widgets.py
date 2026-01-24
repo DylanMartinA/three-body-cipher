@@ -1,3 +1,4 @@
+import hashlib
 import socket
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -8,8 +9,16 @@ import rebound
 from numpy.typing import NDArray
 
 from threebody.chaos import BodyField, perturb, phase_space_separation
-from threebody.plots import figure_png, plot_twin_frame
+from threebody.config_files import DEFAULT_PARAMS
+from threebody.keystream import (
+    bits_per_sample,
+    keystream_from_run,
+    samples_needed,
+    sampling_window,
+)
+from threebody.plots import figure_png, plot_keystream_frame, plot_twin_frame
 from threebody.presets import figure_eight, pythagorean
+from threebody.seeding import NONCE_SIZE, derive_bodies
 from threebody.simulation import (
     Body,
     RunConfig,
@@ -42,7 +51,7 @@ MIN_DISTANCE = 1e-5
 # a two panel frame takes about 140 ms to draw here, and frames sent faster than they draw queue
 # up and keep playing after pause
 PLAY_INTERVAL = 250
-# 0.25 time units a frame
+# samples a frame: 0.25 time units in the controls, 0.5 in the demo panel
 FRAME_STEP = 5
 # a velocity, since nudging the figure eight's positions or masses by 1e-14 or 1e-15 stalls ias15
 # at t = 0
@@ -278,3 +287,152 @@ def simulation_controls(preset: str) -> SimulationControls:
         for slider in body_sliders.values():
             slider.observe(lambda change: recompute(controls), names='value')
     return controls
+
+
+# fixed and plainly not secret; every pairing of these derived in under 0.6 s, while some pairings
+# of other numbers took over 15 s
+DEMO_SEED_NUMBERS = (1, 2, 3)
+DEMO_NONCE_NUMBERS = (1, 4)
+DEMO_SEEDS = {
+    f'demo seed {number}': hashlib.sha256(f'demo panel seed {number}'.encode()).digest()
+    for number in DEMO_SEED_NUMBERS
+}
+DEMO_NONCES = {
+    f'demo nonce {number}': hashlib.sha256(f'demo panel nonce {number}'.encode()).digest()[
+        :NONCE_SIZE
+    ]
+    for number in DEMO_NONCE_NUMBERS
+}
+DEFAULT_MESSAGE = 'Meet at the old bridge at noon. Bring the map.'
+
+
+@dataclass
+class DemoPanel:
+    seed: widgets.Dropdown
+    nonce: widgets.Dropdown
+    derived: widgets.HTML
+    play: widgets.Play
+    frame_slider: widgets.IntSlider
+    image: widgets.Image
+    message: widgets.Textarea
+    usage: widgets.Label
+    ciphertext: widgets.HTML
+    view: widgets.VBox
+    bodies: list[Body]
+    window: Trajectory
+    stream: bytes
+
+
+def derived_table(bodies: list[Body]) -> str:
+    header = ''.join(f'<th>{name}</th>' for name in ('body', *FIELDS))
+    rows = ''.join(
+        f'<tr><td>{number}</td>'
+        + ''.join(f'<td>{getattr(body, field):.6f}</td>' for field in FIELDS)
+        + '</tr>'
+        for number, body in enumerate(bodies, start=1)
+    )
+    return f'<table><tr>{header}</tr>{rows}</table>'
+
+
+def derive_window(seed: bytes, nonce: bytes) -> tuple[list[Body], Trajectory, bytes]:
+    keystream = DEFAULT_PARAMS.keystream
+    bodies = derive_bodies(seed, nonce, DEFAULT_PARAMS.seeding, keystream)
+    window = run(bodies, sampling_window(keystream))
+    return bodies, window, keystream_from_run(window, keystream)
+
+
+def derive_demo(panel: DemoPanel) -> None:
+    panel.bodies, panel.window, panel.stream = derive_window(panel.seed.value, panel.nonce.value)
+    show_derivation(panel)
+
+
+def show_derivation(panel: DemoPanel) -> None:
+    panel.derived.value = derived_table(panel.bodies)
+    show_key_frame(panel)
+    show_ciphertext(panel)
+
+
+def show_key_frame(panel: DemoPanel) -> None:
+    row_bits = bits_per_sample(DEFAULT_PARAMS.keystream)
+    frame = plot_keystream_frame(panel.window, panel.stream, row_bits, panel.play.value)
+    panel.image.value = figure_png(frame)
+
+
+def usage_note(message: bytes, window: Trajectory) -> str:
+    samples = samples_needed(DEFAULT_PARAMS.keystream, len(message))
+    if samples == 0:
+        return 'An empty message takes no keystream.'
+    first, last = window.times[0], window.times[samples - 1]
+    return (
+        f'The {len(message)} byte message takes its keystream from the first {samples} of '
+        f'{len(window.times)} samples, t = {first:.1f} to {last:.1f}.'
+    )
+
+
+def show_ciphertext(panel: DemoPanel) -> None:
+    message = panel.message.value.encode()
+    if len(message) > len(panel.stream):
+        panel.usage.value = (
+            f'The message is {len(message)} bytes, over the {len(panel.stream)} byte cap.'
+        )
+        panel.ciphertext.value = ''
+        return
+    body = bytes(byte ^ key for byte, key in zip(message, panel.stream, strict=False))
+    panel.usage.value = usage_note(message, panel.window)
+    panel.ciphertext.value = (
+        '<pre style="white-space: pre-wrap; word-break: break-all">'
+        f'nonce {panel.nonce.value.hex()}\nbody  {body.hex()}</pre>'
+    )
+
+
+def demo_panel() -> DemoPanel:
+    seed = widgets.Dropdown(options=list(DEMO_SEEDS.items()), description='seed')
+    nonce = widgets.Dropdown(options=list(DEMO_NONCES.items()), description='nonce')
+    bodies, window, stream = derive_window(seed.value, nonce.value)
+    last = len(window.times) - 1
+    play = widgets.Play(
+        value=last,
+        min=0,
+        max=last,
+        step=FRAME_STEP,
+        interval=PLAY_INTERVAL,
+        show_repeat=False,
+    )
+    frame_slider = widgets.IntSlider(value=last, min=0, max=last, description='sample')
+    widgets.jslink((play, 'value'), (frame_slider, 'value'))
+    derived = widgets.HTML()
+    image = widgets.Image(format='png')
+    message = widgets.Textarea(value=DEFAULT_MESSAGE, description='message')
+    usage = widgets.Label()
+    ciphertext = widgets.HTML()
+    panel = DemoPanel(
+        seed=seed,
+        nonce=nonce,
+        derived=derived,
+        play=play,
+        frame_slider=frame_slider,
+        image=image,
+        message=message,
+        usage=usage,
+        ciphertext=ciphertext,
+        view=widgets.VBox(
+            [
+                widgets.HBox([seed, nonce]),
+                derived,
+                widgets.HBox([play, frame_slider]),
+                image,
+                message,
+                usage,
+                ciphertext,
+            ]
+        ),
+        bodies=bodies,
+        window=window,
+        stream=stream,
+    )
+    show_derivation(panel)
+    seed.observe(lambda change: derive_demo(panel), names='value')
+    nonce.observe(lambda change: derive_demo(panel), names='value')
+    play.observe(lambda change: show_key_frame(panel), names='value')
+    message.observe(lambda change: show_ciphertext(panel), names='value')
+    return panel
