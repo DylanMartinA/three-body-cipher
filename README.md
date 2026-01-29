@@ -40,6 +40,9 @@ with the dev dependencies, so start it from the project environment:
   orbits are, reproducibility, finite precision, cost and rejection, and a keystream reuse attack.
 - `controls.ipynb` has sliders for each body's mass, position and velocity, starting from a
   preset, and reruns the simulation when one changes.
+- `examples.ipynb` has four short scenarios: the figure eight, the Pythagorean problem's chaos and
+  escape, a demo key's orbit and keystream, and an accepted orbit from the evaluation whose
+  integration broke.
 
 Notebooks are committed with outputs cleared, and the tests check this. Clear them before
 committing:
