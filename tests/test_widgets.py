@@ -10,7 +10,7 @@ from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import bits_per_sample, capacity, keystream, sampling_window
 from threebody.plots import figure_png, plot_keystream_frame, plot_twin_frame
-from threebody.presets import figure_eight, pythagorean
+from threebody.presets import DEMO_NONCES, DEMO_SEEDS, figure_eight, pythagorean
 from threebody.seeding import NONCE_SIZE, derive_bodies
 from threebody.simulation import (
     Body,
@@ -25,8 +25,6 @@ from threebody.widgets import (
     CONTROLS_RUN,
     DEFAULT_MESSAGE,
     DEFAULT_NUDGE,
-    DEMO_NONCES,
-    DEMO_SEEDS,
     FIELDS,
     FRAME_STEP,
     MIN_DISTANCE,

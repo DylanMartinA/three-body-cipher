@@ -1,4 +1,3 @@
-import hashlib
 import html
 import socket
 from collections.abc import Callable
@@ -19,7 +18,7 @@ from threebody.keystream import (
     sampling_window,
 )
 from threebody.plots import figure_png, plot_keystream_frame, plot_twin_frame
-from threebody.presets import figure_eight, pythagorean
+from threebody.presets import DEMO_NONCES, DEMO_SEEDS, figure_eight, pythagorean
 from threebody.seeding import NONCE_SIZE, derive_bodies
 from threebody.simulation import (
     Body,
@@ -291,20 +290,6 @@ def simulation_controls(preset: str) -> SimulationControls:
     return controls
 
 
-# fixed and plainly not secret; every pairing of these derived in under 0.6 s, while some pairings
-# of other numbers took over 15 s
-DEMO_SEED_NUMBERS = (1, 2, 3)
-DEMO_NONCE_NUMBERS = (1, 4)
-DEMO_SEEDS = {
-    f'demo seed {number}': hashlib.sha256(f'demo panel seed {number}'.encode()).digest()
-    for number in DEMO_SEED_NUMBERS
-}
-DEMO_NONCES = {
-    f'demo nonce {number}': hashlib.sha256(f'demo panel nonce {number}'.encode()).digest()[
-        :NONCE_SIZE
-    ]
-    for number in DEMO_NONCE_NUMBERS
-}
 DEFAULT_MESSAGE = 'Meet at the old bridge at noon. Bring the map.'
 
 

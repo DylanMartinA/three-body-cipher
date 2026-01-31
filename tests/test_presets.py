@@ -4,7 +4,14 @@ import numpy as np
 import pytest
 
 from threebody.encounters import min_sampled_pair_distance
-from threebody.presets import FIGURE_EIGHT_PERIOD, figure_eight, pythagorean
+from threebody.presets import (
+    DEMO_NONCES,
+    DEMO_SEEDS,
+    FIGURE_EIGHT_PERIOD,
+    figure_eight,
+    pythagorean,
+)
+from threebody.seeding import NONCE_SIZE, SEED_SIZE
 from threebody.simulation import Body, RunConfig, relative_energy_error, run
 
 
@@ -39,3 +46,10 @@ def test_pythagorean_energy_holds_through_first_close_encounters() -> None:
     assert min_sampled_pair_distance(trajectory) < 0.01
     # measured about 1.5e-10, almost all of it from the t = 15.83 encounter
     assert relative_energy_error(trajectory).max() < 1e-8
+
+
+def test_demo_keys_are_distinct_and_the_sizes_the_cipher_takes() -> None:
+    seeds, nonces = list(DEMO_SEEDS.values()), list(DEMO_NONCES.values())
+    assert {len(seed) for seed in seeds} == {SEED_SIZE}
+    assert {len(nonce) for nonce in nonces} == {NONCE_SIZE}
+    assert len(set(seeds)) == len(seeds) and len(set(nonces)) == len(nonces)

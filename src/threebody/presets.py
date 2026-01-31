@@ -1,3 +1,6 @@
+import hashlib
+
+from threebody.seeding import NONCE_SIZE
 from threebody.simulation import Body
 
 FIGURE_EIGHT_PERIOD = 6.32591398
@@ -17,3 +20,19 @@ def pythagorean() -> list[Body]:
         Body(mass=4.0, x=-2.0, y=-1.0, vx=0.0, vy=0.0),
         Body(mass=5.0, x=1.0, y=-1.0, vx=0.0, vy=0.0),
     ]
+
+
+# fixed and plainly not secret; every pairing of these derived in under 0.6 s, while some pairings
+# of other numbers took over 15 s
+DEMO_SEED_NUMBERS = (1, 2, 3)
+DEMO_NONCE_NUMBERS = (1, 4)
+DEMO_SEEDS = {
+    f'demo seed {number}': hashlib.sha256(f'demo panel seed {number}'.encode()).digest()
+    for number in DEMO_SEED_NUMBERS
+}
+DEMO_NONCES = {
+    f'demo nonce {number}': hashlib.sha256(f'demo panel nonce {number}'.encode()).digest()[
+        :NONCE_SIZE
+    ]
+    for number in DEMO_NONCE_NUMBERS
+}
