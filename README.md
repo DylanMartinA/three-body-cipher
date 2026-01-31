@@ -4,11 +4,30 @@ This is a rebuild of a project I worked on between September 2025 and January 20
 after I lost access to the original repository. Commit dates follow a reconstructed
 timeline of that work.
 
-A computational physics and cryptography experiment. The plan is to simulate the gravitational
-three-body problem with [REBOUND](https://rebound.readthedocs.io/), turn the chaotic trajectories
-into a deterministic byte stream, use that stream as the keystream for an experimental XOR cipher,
-and then evaluate its statistics, reproducibility and weaknesses. It is a study of the idea, not a
-cipher to rely on.
+A computational physics and cryptography experiment. It simulates the gravitational three-body
+problem with [REBOUND](https://rebound.readthedocs.io/), turns the chaotic trajectories into a
+deterministic byte stream, uses that stream as the keystream for an experimental XOR cipher, and
+evaluates its statistics, reproducibility and weaknesses. It is a study of the idea, not a cipher
+to rely on, and the evaluation found no measurable benefit from the dynamics.
+
+![The Pythagorean three-body problem: masses 3, 4 and 5 released from rest, until one body escapes](images/pythagorean.png)
+
+## How it works
+
+1. A 32 byte secret seed and a 16 byte public nonce go through SHAKE-256, which draws three
+   masses, positions and velocities. Candidates are drawn again until one is bound and no body
+   escapes, or is on its way out, by the end of the keystream window.
+2. REBOUND integrates the system with IAS15, in 2D with G = 1. After a 10 time unit warm-up, the
+   state is sampled every 0.1 time units for 50 time units, 501 samples in all.
+3. Each sample's 15 values, the positions, the velocities and the three pair distances, are fixed
+   to a grid of 2^-40. The default hashed extractor turns each sample into a 32 byte SHA-256
+   block. The raw extractor keeps the low 8 bits of each value instead.
+4. The message is XORed with the keystream, and the ciphertext is the nonce followed by the XORed
+   bytes.
+
+![The orbit a demo seed and nonce derive, over the keystream window](images/derived_orbit.png)
+
+![The first 64 samples of that orbit's keystream from each extractor, one row per sample](images/keystream_bits.png)
 
 ## Install
 
@@ -16,17 +35,56 @@ Requires [uv](https://docs.astral.sh/uv/).
 
     uv sync
 
-## Tests
+This also installs the dev dependencies, which include JupyterLab and ipywidgets for the
+notebooks.
 
-    uv run pytest
+## Usage
+
+The `threebody` command makes a seed, and encrypts and decrypts files with it.
+
+    uv run threebody keygen seed.hex
+    uv run threebody encrypt --seed-file seed.hex message.txt message.enc
+    uv run threebody decrypt --seed-file seed.hex message.enc message.out
+
+`keygen` writes a random 32 byte seed as hex to a new file that only you can read, and refuses to
+overwrite a file that already exists. `encrypt` makes a fresh 16 byte nonce for every message and
+writes it in the clear at the front of the output. `decrypt` reads the nonce back from there and
+writes the decrypted bytes as they are, without checking them, so a wrong seed gives garbage
+rather than an error. Encrypting and decrypting each derive the orbit first, which takes from
+under a second to about a minute depending on the nonce.
+
+Both commands take `--params` with a JSON file of public params, and use the built-in defaults
+when it is left out. Decrypting needs the same params that encrypted. The defaults, as a params
+file:
+
+    {
+        "keystream": {
+            "warmup": 10.0,
+            "duration": 50.0,
+            "sample_interval": 0.1,
+            "fraction_bits": 40,
+            "extractor": "hashed",
+            "low_bits": 8
+        },
+        "seeding": {
+            "mass_range": [0.5, 1.5],
+            "position_range": [-1.0, 1.0],
+            "velocity_range": [-0.5, 0.5],
+            "escape_distance": 5.0,
+            "max_attempts": 256
+        }
+    }
 
 ## Notebooks
 
-The notebooks in `notebooks/` call into the `threebody` package. `uv sync` installs JupyterLab
-with the dev dependencies, so start it from the project environment:
+The notebooks in `notebooks/` call into the `threebody` package. Start JupyterLab from the project
+environment:
 
     uv run jupyter lab
 
+- `examples.ipynb` has four short scenarios: the figure eight, the Pythagorean problem's chaos and
+  escape, a demo key's orbit and keystream, and an accepted orbit from the evaluation whose
+  integration broke.
 - `presets.ipynb` runs the figure-eight orbit and the Pythagorean problem, with their
   trajectories and energy error.
 - `chaos.ipynb` compares nearby runs of both presets, with their separation, Lyapunov estimates,
@@ -39,15 +97,61 @@ with the dev dependencies, so start it from the project environment:
   `results/`: statistical tests, sensitivity to seed flips and nudges, how chaotic the accepted
   orbits are, reproducibility, finite precision, cost and rejection, and a keystream reuse attack.
 - `controls.ipynb` has sliders for each body's mass, position and velocity, starting from a
-  preset, and reruns the simulation when one changes.
-- `examples.ipynb` has four short scenarios: the figure eight, the Pythagorean problem's chaos and
-  escape, a demo key's orbit and keystream, and an accepted orbit from the evaluation whose
-  integration broke.
+  preset, and a play control that steps through the run. Beside the run is a copy with one
+  velocity nudged by an adjustable amount, with the separation between them and the energy error
+  of each. It can open REBOUND's browser viewer on the current sample, and its web server can be
+  reached from the local network while it runs. Below the controls, a panel follows a demo seed
+  and nonce through the derived orbit and keystream to a ciphertext, with encrypt and decrypt
+  buttons.
 
 Notebooks are committed with outputs cleared, and the tests check this. Clear them before
 committing:
 
     uv run jupyter nbconvert --clear-output --inplace notebooks/*.ipynb
+
+## Tests
+
+    uv run pytest
+
+The tests include a smoke test that runs every notebook, skipping cells tagged `skip-execution`,
+which start the viewer's web server.
+
+## Findings
+
+[EVALUATION.md](EVALUATION.md) has the full evaluation: statistical tests on both extractors, how
+much the output changes for nearby seeds and tiny perturbations, how chaotic the accepted orbits
+are, reproducibility across runs and tolerances, finite precision, throughput against SHAKE-256
+and ChaCha20, and an attack on a reused keystream. Every number in it comes from a file in
+`results/`, written by a script in `scripts/`. It found no measurable benefit from the dynamics.
+
+Sensitivity to the initial conditions is real and fast. A copy of the Pythagorean problem with
+one coordinate moved by 1e-8 parts from the original within the run. But an attacker never gets
+to choose nearby initial conditions, and the same sensitivity ties the keystream to one exact
+integration: nothing survives a change of the integrator's tolerance or sample grid. Sensitivity
+to the seed comes from SHAKE-256, before the simulation starts.
+
+![Phase space separation between the Pythagorean problem and a copy with body 1's x moved by 1e-8](images/separation.png)
+
+The hashed keystream's statistics are SHA-256's. The raw keystream passes the tests where the run
+is healthy and fails where it isn't, and the tests pass just as well on bits that come from
+rounding as on bits that come from the motion.
+
+About 5% of accepted orbits no longer follow the physics. The derivation checks that a candidate
+is bound and that no body escapes, not that the integration stays accurate. In config 82 of the
+evaluation the energy error jumps past 1e4 partway through the window, and the bodies end up tens
+of thousands of units apart. Its keystream still decrypts, but no longer comes from three-body
+motion.
+
+![Relative energy error over the keystream window of evaluation config 82](images/broken_energy.png)
+
+The hashed keystream is about 2,300 times slower than SHAKE-256 once the orbit exists, and about
+58,000 times slower counting the derivation.
+
+![Keystream bytes per second against SHAKE-256 and ChaCha20, on a log scale](images/throughput.png)
+
+The images here are saved to `images/` from fixed inputs by
+
+    uv run python scripts/readme_images.py
 
 ## Limitations
 
@@ -80,8 +184,3 @@ This is an experiment, not a secure cipher. Don't use it to protect anything.
   nonce that draw it hang.
 - Messages are capped. The checks only cover the sampling window, so the keystream stops there:
   16032 bytes with the hashed extractor and 7515 with the raw one. Longer messages are refused.
-
-[EVALUATION.md](EVALUATION.md) covers the rest: statistical tests on both extractors, how much the
-output changes for nearby seeds and tiny perturbations, reproducibility across runs and
-tolerances, finite precision, throughput against SHAKE-256 and ChaCha20, and an attack on a
-reused keystream. It found no measurable benefit from the dynamics.
