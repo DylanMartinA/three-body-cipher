@@ -1,6 +1,6 @@
 # Three-Body Chaos Encryption
 
-This is a rebuild of a project I worked on between September 2025 and January 2026,
+This is a rebuild of a project I worked on between September 2025 and March 2026,
 after I lost access to the original repository. Commit dates follow a reconstructed
 timeline of that work.
 
