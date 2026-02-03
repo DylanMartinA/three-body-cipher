@@ -115,8 +115,16 @@ def test_lyapunov_estimate_first_interval_matches_twin_runs() -> None:
 def test_lyapunov_estimate_starts_after_the_warmup() -> None:
     warmup = run(pythagorean(), RunConfig(duration=0.0, sample_interval=0.1, warmup=5.0))
     at_warmup = [
-        Body(mass=body.mass, x=float(x), y=float(y), z=0.0, vx=float(vx), vy=float(vy), vz=0.0)
-        for body, (x, y), (vx, vy) in zip(
+        Body(
+            mass=body.mass,
+            x=float(x),
+            y=float(y),
+            z=float(z),
+            vx=float(vx),
+            vy=float(vy),
+            vz=float(vz),
+        )
+        for body, (x, y, z), (vx, vy, vz) in zip(
             pythagorean(), warmup.positions[0], warmup.velocities[0], strict=True
         )
     ]

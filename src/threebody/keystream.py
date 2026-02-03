@@ -45,12 +45,13 @@ def sampling_window(config: KeystreamConfig) -> RunConfig:
 
 
 def state_vectors(trajectory: Trajectory) -> NDArray[np.float64]:
-    # x1 y1 x2 y2 x3 y3, the velocities in the same order, then distances 12, 13, 23
+    # x1 y1 x2 y2 x3 y3, the velocities in the same order, then distances 12, 13, 23; z is left
+    # out while derived orbits stay in the plane
     samples = len(trajectory.times)
     return np.concatenate(
         [
-            trajectory.positions.reshape(samples, -1),
-            trajectory.velocities.reshape(samples, -1),
+            trajectory.positions[..., :2].reshape(samples, -1),
+            trajectory.velocities[..., :2].reshape(samples, -1),
             pair_distances(trajectory),
         ],
         axis=1,

@@ -238,7 +238,7 @@ def started_viewer(
 def viewer_matches(
     viewer: rebound.Simulation, controls: widgets.SimulationControls, index: int
 ) -> bool:
-    state = [(p.m, p.x, p.y, p.vx, p.vy) for p in viewer.particles]
+    state = [(p.m, p.x, p.y, p.z, p.vx, p.vy, p.vz) for p in viewer.particles]
     expected = [
         (
             body.mass,

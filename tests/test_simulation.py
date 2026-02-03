@@ -100,23 +100,21 @@ def test_sample_times_start_after_warmup() -> None:
 
 
 def test_run_integrates_through_warmup_before_the_first_sample() -> None:
-    trajectory = run(BODIES, RunConfig(duration=1.0, sample_interval=0.5, warmup=2.0))
-    sim = build_simulation(BODIES)
+    trajectory = run(OUT_OF_PLANE, RunConfig(duration=1.0, sample_interval=0.5, warmup=2.0))
+    sim = build_simulation(OUT_OF_PLANE)
     sim.integrate(2.0, exact_finish_time=1)
     assert trajectory.times[0] == 2.0
+    np.testing.assert_array_equal(trajectory.positions[0], [(p.x, p.y, p.z) for p in sim.particles])
     np.testing.assert_array_equal(
-        trajectory.positions[0], [(particle.x, particle.y) for particle in sim.particles]
-    )
-    np.testing.assert_array_equal(
-        trajectory.velocities[0], [(particle.vx, particle.vy) for particle in sim.particles]
+        trajectory.velocities[0], [(p.vx, p.vy, p.vz) for p in sim.particles]
     )
 
 
 def test_run_returns_arrays_per_sample_body_and_axis() -> None:
     trajectory = run(BODIES, RunConfig(duration=2.0, sample_interval=0.1))
     assert trajectory.times.shape == (21,)
-    assert trajectory.positions.shape == (21, 3, 2)
-    assert trajectory.velocities.shape == (21, 3, 2)
+    assert trajectory.positions.shape == (21, 3, 3)
+    assert trajectory.velocities.shape == (21, 3, 3)
 
 
 def test_run_lands_exactly_on_sample_times() -> None:
@@ -126,14 +124,25 @@ def test_run_lands_exactly_on_sample_times() -> None:
 
 
 def test_run_first_sample_is_initial_state() -> None:
-    trajectory = run(BODIES, RunConfig(duration=1.0, sample_interval=0.5))
-    np.testing.assert_array_equal(trajectory.positions[0], [(body.x, body.y) for body in BODIES])
-    np.testing.assert_array_equal(trajectory.velocities[0], [(body.vx, body.vy) for body in BODIES])
+    trajectory = run(OUT_OF_PLANE, RunConfig(duration=1.0, sample_interval=0.5))
+    np.testing.assert_array_equal(
+        trajectory.positions[0], [(body.x, body.y, body.z) for body in OUT_OF_PLANE]
+    )
+    np.testing.assert_array_equal(
+        trajectory.velocities[0], [(body.vx, body.vy, body.vz) for body in OUT_OF_PLANE]
+    )
 
 
-def test_run_moves_the_bodies() -> None:
-    trajectory = run(BODIES, RunConfig(duration=1.0, sample_interval=0.5))
-    assert not np.array_equal(trajectory.positions[-1], trajectory.positions[0])
+def test_run_moves_the_bodies_in_every_direction() -> None:
+    trajectory = run(OUT_OF_PLANE, RunConfig(duration=1.0, sample_interval=0.5))
+    moved = trajectory.positions[-1] != trajectory.positions[0]
+    assert moved.all()
+
+
+def test_planar_bodies_keep_z_at_zero() -> None:
+    trajectory = run(BODIES, RunConfig(duration=10.0, sample_interval=0.5))
+    assert not trajectory.positions[..., 2].any()
+    assert not trajectory.velocities[..., 2].any()
 
 
 def test_run_with_a_min_distance_keeps_the_samples_before_a_head_on_fall() -> None:
@@ -148,7 +157,7 @@ def test_run_with_a_min_distance_keeps_the_samples_before_a_head_on_fall() -> No
     taken = len(trajectory.times)
     assert 0 < taken < len(sample_times(config))
     np.testing.assert_array_equal(trajectory.times, sample_times(config)[:taken])
-    assert trajectory.positions.shape == (taken, 3, 2)
+    assert trajectory.positions.shape == (taken, 3, 3)
     assert trajectory.energies.shape == (taken,)
 
 
@@ -179,7 +188,7 @@ def test_initial_energy_matches_kinetic_plus_potential() -> None:
 
 
 def test_relative_energy_error_against_initial_energy() -> None:
-    empty = np.zeros((3, 3, 2))
+    empty = np.zeros((3, 3, 3))
     trajectory = Trajectory(
         times=np.array([0.0, 1.0, 2.0]),
         positions=empty,

@@ -182,7 +182,7 @@ def show_sample(
 ) -> None:
     # the viewer serves whatever state the simulation holds, so this shows without integrating
     viewer.t = float(trajectory.times[index])
-    for particle, body, (x, y), (vx, vy) in zip(
+    for particle, body, (x, y, z), (vx, vy, vz) in zip(
         viewer.particles,
         bodies,
         trajectory.positions[index],
@@ -190,8 +190,8 @@ def show_sample(
         strict=True,
     ):
         particle.m = body.mass
-        particle.x, particle.y = float(x), float(y)
-        particle.vx, particle.vy = float(vx), float(vy)
+        particle.x, particle.y, particle.z = float(x), float(y), float(z)
+        particle.vx, particle.vy, particle.vz = float(vx), float(vy), float(vz)
 
 
 def free_port() -> int:
