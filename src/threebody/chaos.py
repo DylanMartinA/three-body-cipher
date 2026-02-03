@@ -8,7 +8,7 @@ from numpy.typing import NDArray
 
 from threebody.simulation import Body, RunConfig, Trajectory, build_simulation, run, sample_times
 
-BodyField = Literal['mass', 'x', 'y', 'vx', 'vy']
+BodyField = Literal['mass', 'x', 'y', 'z', 'vx', 'vy', 'vz']
 
 
 @dataclass(frozen=True)

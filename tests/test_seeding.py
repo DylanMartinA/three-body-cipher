@@ -108,9 +108,9 @@ def test_derived_bodies_stay_inside_the_public_ranges() -> None:
 
 def test_internal_energy_matches_rebound_in_the_center_of_mass_frame() -> None:
     bodies = [
-        Body(mass=1.0, x=1.0, y=0.0, vx=0.3, vy=0.5),
-        Body(mass=2.0, x=-0.5, y=0.25, vx=0.4, vy=-0.25),
-        Body(mass=3.0, x=0.0, y=-1.0, vx=0.1, vy=0.0),
+        Body(mass=1.0, x=1.0, y=0.0, z=0.5, vx=0.3, vy=0.5, vz=-0.2),
+        Body(mass=2.0, x=-0.5, y=0.25, z=-0.25, vx=0.4, vy=-0.25, vz=0.1),
+        Body(mass=3.0, x=0.0, y=-1.0, z=0.0, vx=0.1, vy=0.0, vz=0.3),
     ]
     sim = build_simulation(bodies)
     sim.move_to_com()
@@ -119,7 +119,9 @@ def test_internal_energy_matches_rebound_in_the_center_of_mass_frame() -> None:
 
 def test_internal_energy_ignores_bulk_motion() -> None:
     bodies = pythagorean()
-    drifting = [replace(body, vx=body.vx + 7.0, vy=body.vy - 3.0) for body in bodies]
+    drifting = [
+        replace(body, vx=body.vx + 7.0, vy=body.vy - 3.0, vz=body.vz + 2.0) for body in bodies
+    ]
     assert internal_energy(drifting) == pytest.approx(internal_energy(bodies), rel=1e-12)
 
 
@@ -167,7 +169,7 @@ def test_derive_bodies_gives_up_after_max_attempts() -> None:
 def test_center_of_mass_frame_has_no_offset_or_momentum() -> None:
     bodies = candidate_bodies(SEED, NONCE, DEFAULT_SEEDING, 0)
     shifted = to_center_of_mass_frame(bodies)
-    for field in ('x', 'y', 'vx', 'vy'):
+    for field in ('x', 'y', 'z', 'vx', 'vy', 'vz'):
         weighted = sum(body.mass * getattr(body, field) for body in shifted)
         assert weighted == pytest.approx(0.0, abs=1e-15)
 
@@ -175,7 +177,7 @@ def test_center_of_mass_frame_has_no_offset_or_momentum() -> None:
 def test_center_of_mass_frame_keeps_relative_positions_velocities_and_energy() -> None:
     bodies = candidate_bodies(SEED, NONCE, DEFAULT_SEEDING, 0)
     shifted = to_center_of_mass_frame(bodies)
-    for field in ('x', 'y', 'vx', 'vy'):
+    for field in ('x', 'y', 'z', 'vx', 'vy', 'vz'):
         before = getattr(bodies[1], field) - getattr(bodies[0], field)
         after = getattr(shifted[1], field) - getattr(shifted[0], field)
         assert after == pytest.approx(before, rel=1e-12)
@@ -200,7 +202,7 @@ def test_different_nonces_give_different_configs() -> None:
 def test_accepted_configs_are_bound_and_centered_with_no_momentum(seed: bytes) -> None:
     bodies = list(accepted(seed))
     assert internal_energy(bodies) < 0.0
-    for field in ('x', 'y', 'vx', 'vy'):
+    for field in ('x', 'y', 'z', 'vx', 'vy', 'vz'):
         weighted = sum(body.mass * getattr(body, field) for body in bodies)
         assert weighted == pytest.approx(0.0, abs=1e-15)
 

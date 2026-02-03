@@ -1,11 +1,12 @@
 import itertools
 import math
+from collections.abc import Callable
 
 import numpy as np
 import pytest
 import rebound
 
-from threebody.presets import pythagorean
+from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import (
     IAS15_EPSILON,
     Body,
@@ -19,9 +20,14 @@ from threebody.simulation import (
 )
 
 BODIES = [
-    Body(mass=1.0, x=1.0, y=0.0, vx=0.0, vy=0.5),
-    Body(mass=2.0, x=-0.5, y=0.25, vx=0.1, vy=-0.25),
-    Body(mass=3.0, x=0.0, y=-1.0, vx=-0.2, vy=0.0),
+    Body(mass=1.0, x=1.0, y=0.0, z=0.0, vx=0.0, vy=0.5, vz=0.0),
+    Body(mass=2.0, x=-0.5, y=0.25, z=0.0, vx=0.1, vy=-0.25, vz=0.0),
+    Body(mass=3.0, x=0.0, y=-1.0, z=0.0, vx=-0.2, vy=0.0, vz=0.0),
+]
+OUT_OF_PLANE = [
+    Body(mass=1.0, x=1.0, y=0.0, z=0.5, vx=0.0, vy=0.5, vz=-0.1),
+    Body(mass=2.0, x=-0.5, y=0.25, z=-0.25, vx=0.1, vy=-0.25, vz=0.2),
+    Body(mass=3.0, x=0.0, y=-1.0, z=0.0, vx=-0.2, vy=0.0, vz=-0.05),
 ]
 
 
@@ -50,16 +56,18 @@ def test_run_uses_the_configured_epsilon() -> None:
 
 
 def test_adds_bodies_in_order() -> None:
-    sim = build_simulation(BODIES)
-    assert sim.N == len(BODIES)
-    for body, particle in zip(BODIES, sim.particles, strict=True):
+    sim = build_simulation(OUT_OF_PLANE)
+    assert sim.N == len(OUT_OF_PLANE)
+    for body, particle in zip(OUT_OF_PLANE, sim.particles, strict=True):
         assert particle.m == body.mass
-        assert (particle.x, particle.y) == (body.x, body.y)
-        assert (particle.vx, particle.vy) == (body.vx, body.vy)
+        assert (particle.x, particle.y, particle.z) == (body.x, body.y, body.z)
+        assert (particle.vx, particle.vy, particle.vz) == (body.vx, body.vy, body.vz)
 
 
-def test_stays_in_plane() -> None:
-    sim = build_simulation(BODIES)
+@pytest.mark.parametrize('preset', [figure_eight, pythagorean])
+def test_planar_presets_stay_in_plane(preset: Callable[[], list[Body]]) -> None:
+    sim = build_simulation(preset())
+    sim.integrate(20.0)
     for particle in sim.particles:
         assert particle.z == 0.0
         assert particle.vz == 0.0
@@ -131,9 +139,9 @@ def test_run_moves_the_bodies() -> None:
 def test_run_with_a_min_distance_keeps_the_samples_before_a_head_on_fall() -> None:
     # at rest on one line, so they fall straight into each other; unguarded, this run stalls
     head_on = [
-        Body(mass=1.0, x=-1.0, y=0.0, vx=0.0, vy=0.0),
-        Body(mass=1.0, x=0.3, y=0.0, vx=0.0, vy=0.0),
-        Body(mass=1.0, x=1.0, y=0.0, vx=0.0, vy=0.0),
+        Body(mass=1.0, x=-1.0, y=0.0, z=0.0, vx=0.0, vy=0.0, vz=0.0),
+        Body(mass=1.0, x=0.3, y=0.0, z=0.0, vx=0.0, vy=0.0, vz=0.0),
+        Body(mass=1.0, x=1.0, y=0.0, z=0.0, vx=0.0, vy=0.0, vz=0.0),
     ]
     config = RunConfig(duration=2.0, sample_interval=0.05)
     trajectory = run(head_on, config, min_distance=1e-5)

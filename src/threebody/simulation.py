@@ -11,8 +11,10 @@ class Body:
     mass: float
     x: float
     y: float
+    z: float
     vx: float
     vy: float
+    vz: float
 
 
 # IAS15's own default tolerance
@@ -41,7 +43,7 @@ def build_simulation(bodies: list[Body], epsilon: float = IAS15_EPSILON) -> rebo
     sim.integrator = 'ias15'
     sim.integrator.epsilon = epsilon
     for body in bodies:
-        sim.add(m=body.mass, x=body.x, y=body.y, vx=body.vx, vy=body.vy)
+        sim.add(m=body.mass, x=body.x, y=body.y, z=body.z, vx=body.vx, vy=body.vy, vz=body.vz)
     return sim
 
 

@@ -35,6 +35,12 @@ def test_figure_eight_returns_to_start_after_one_period() -> None:
     np.testing.assert_allclose(trajectory.positions[-1], trajectory.positions[0], atol=1e-6)
 
 
+@pytest.mark.parametrize('preset', [figure_eight, pythagorean])
+def test_preset_is_planar(preset: Callable[[], list[Body]]) -> None:
+    for body in preset():
+        assert (body.z, body.vz) == (0.0, 0.0)
+
+
 def test_pythagorean_starts_at_rest() -> None:
     for body in pythagorean():
         assert (body.vx, body.vy) == (0.0, 0.0)

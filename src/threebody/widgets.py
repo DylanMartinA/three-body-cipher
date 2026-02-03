@@ -95,7 +95,9 @@ def body_slider(field: BodyField, value: float) -> widgets.FloatSlider:
 
 
 def slider_bodies(sliders: list[dict[BodyField, widgets.FloatSlider]]) -> list[Body]:
-    return [Body(**{field: body[field].value for field in FIELDS}) for body in sliders]
+    return [
+        Body(**{field: body[field].value for field in FIELDS}, z=0.0, vz=0.0) for body in sliders
+    ]
 
 
 def twin_runs(bodies: list[Body], nudge: float) -> tuple[Trajectory, Trajectory]:
