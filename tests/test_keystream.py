@@ -33,8 +33,8 @@ GOLDEN_NONCE = bytes(NONCE_SIZE)
 # recorded on macOS arm64 with Python 3.14.10, NumPy 2.5.4 and REBOUND 5.2.2. This only pins
 # this machine; whether other machines agree is for the evaluation to find out
 GOLDEN_FIRST_32 = {
-    'hashed': '7fe442ef7d428f21707c91b286ce07af7b8ad2fff0560c6fea7d751e963936bb',
-    'raw': '6a16ee1d97267af95aef3ecb9d81c605572a8d3262f9cd0927bcf00f0cac4f34',
+    'hashed': '4e48a7961797df6ea5013630c9673d50d5ef9b137bc7e54b13ff13b97670b834',
+    'raw': '6a1600ee1d009726007af9005aef003ecb009d81c60557002a8d00326200f9cd',
 }
 SEEDED_RUN = """
 import hashlib
@@ -65,18 +65,20 @@ def config(
 def test_state_vector_order_is_positions_then_velocities_then_distances() -> None:
     trajectory = Trajectory(
         times=np.array([0.0]),
-        positions=np.array([[(0.0, 0.0), (3.0, 4.0), (0.0, 1.0)]]),
-        velocities=np.array([[(1.0, 2.0), (3.0, 4.0), (5.0, 6.0)]]),
+        positions=np.array([[(0.0, 0.0, 0.0), (3.0, 4.0, 0.0), (0.0, 1.0, 2.0)]]),
+        velocities=np.array([[(1.0, 2.0, 3.0), (4.0, 5.0, 6.0), (7.0, 8.0, 9.0)]]),
         energies=np.array([0.0]),
     )
-    expected = [0, 0, 3, 4, 0, 1, 1, 2, 3, 4, 5, 6, 5, 1, np.hypot(3.0, 3.0)]
-    np.testing.assert_array_equal(state_vectors(trajectory), [expected])
+    positions = [0, 0, 0, 3, 4, 0, 0, 1, 2]
+    velocities = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    distances = [5, np.sqrt(5.0), np.sqrt(22.0)]
+    np.testing.assert_array_equal(state_vectors(trajectory), [positions + velocities + distances])
 
 
-def test_state_vectors_have_one_row_of_fifteen_per_sample() -> None:
+def test_state_vectors_have_one_row_of_twenty_one_per_sample() -> None:
     trajectory = run(pythagorean(), RunConfig(duration=1.0, sample_interval=0.1, warmup=1.0))
     states = state_vectors(trajectory)
-    assert states.shape == (11, 15)
+    assert states.shape == (11, 21)
     assert states.dtype == np.float64
 
 
@@ -156,9 +158,9 @@ def test_extract_hashed_repeats_the_block_for_a_repeated_state() -> None:
     ('extractor', 'low_bits', 'n', 'samples'),
     [
         ('raw', 8, 0, 0),
-        ('raw', 8, 15, 1),
-        ('raw', 8, 16, 2),
-        ('raw', 3, 45, 8),
+        ('raw', 8, 21, 1),
+        ('raw', 8, 22, 2),
+        ('raw', 3, 63, 8),
         ('hashed', 8, 32, 1),
         ('hashed', 8, 33, 2),
     ],
@@ -201,14 +203,14 @@ def test_raw_keystream_is_the_low_bits_of_the_quantized_states() -> None:
     sampling = RunConfig(duration=0.9, sample_interval=0.1, warmup=1.0)
     quantized = quantize(state_vectors(run(pythagorean(), sampling)), raw)
     low_bytes = bytes(int(value) & 0xFF for value in quantized.reshape(-1))
-    assert keystream(pythagorean(), raw, 150) == low_bytes
+    assert keystream(pythagorean(), raw, 210) == low_bytes
 
 
 def test_hashed_keystream_starts_with_sha256_of_the_first_sample() -> None:
     hashed = config(extractor='hashed')
     first_sample = run(pythagorean(), RunConfig(duration=0.0, sample_interval=0.1, warmup=1.0))
     values = quantize(state_vectors(first_sample), hashed)[0]
-    by_hand = hashlib.sha256(HASH_DOMAIN + struct.pack('<15q', *map(int, values))).digest()
+    by_hand = hashlib.sha256(HASH_DOMAIN + struct.pack('<21q', *map(int, values))).digest()
     assert keystream(pythagorean(), hashed, 32) == by_hand
 
 
@@ -222,8 +224,8 @@ def test_keystream_from_a_window_run_matches_the_keystream(extractor: Extractor)
 
 def test_capacity_is_the_whole_bytes_in_the_window() -> None:
     # 101 samples from t = 1 to 11
-    assert capacity(config(extractor='raw', low_bits=8)) == 101 * 15
-    assert capacity(config(extractor='raw', low_bits=3)) == 101 * 45 // 8
+    assert capacity(config(extractor='raw', low_bits=8)) == 101 * 21
+    assert capacity(config(extractor='raw', low_bits=3)) == 101 * 63 // 8
     assert capacity(config(extractor='hashed')) == 101 * 32
 
 
