@@ -74,7 +74,7 @@ def plot_orbit_frame(trajectory: Trajectory, index: int) -> Figure:
     figure = Figure(layout='constrained')
     axes = styled_axes(figure)
     # the whole run sets the limits, so they hold still from frame to frame
-    axes.update_datalim(trajectory.positions.reshape(-1, 2))
+    axes.update_datalim(trajectory.positions[..., :2].reshape(-1, 2))
     draw_frame(axes, trajectory, index)
     axes.set_title(f't = {trajectory.times[index]:.2f}')
     figure.legend(loc='outside right upper', frameon=False)
@@ -88,7 +88,7 @@ def plot_twin_frame(
     panels = figure.subplots(1, 2)
     # both whole runs set the limits of both panels, so they match and hold still; sharing the
     # axes instead would rule out the datalim aspect
-    reach = np.concatenate([original.positions, nudged.positions]).reshape(-1, 2)
+    reach = np.concatenate([original.positions, nudged.positions])[..., :2].reshape(-1, 2)
     for axes, trajectory, title in zip(
         panels, (original, nudged), ('original', nudged_title), strict=True
     ):
@@ -188,7 +188,7 @@ def plot_keystream_frame(
     figure = Figure(figsize=(10, 4.8), layout='constrained')
     orbit, bits = figure.subplots(1, 2, width_ratios=(3, 2))
     style(orbit)
-    orbit.update_datalim(trajectory.positions.reshape(-1, 2))
+    orbit.update_datalim(trajectory.positions[..., :2].reshape(-1, 2))
     draw_frame(orbit, trajectory, index)
     orbit.set_title(f't = {trajectory.times[index]:.2f}')
     rows = bit_image(stream, row_bits)

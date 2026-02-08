@@ -95,7 +95,9 @@ def body_slider(field: BodyField, value: float) -> widgets.FloatSlider:
 
 
 def slider_bodies(sliders: list[dict[BodyField, widgets.FloatSlider]]) -> list[Body]:
-    return [Body(**{field: body[field].value for field in FIELDS}) for body in sliders]
+    return [
+        Body(**{field: body[field].value for field in FIELDS}, z=0.0, vz=0.0) for body in sliders
+    ]
 
 
 def twin_runs(bodies: list[Body], nudge: float) -> tuple[Trajectory, Trajectory]:
@@ -180,7 +182,7 @@ def show_sample(
 ) -> None:
     # the viewer serves whatever state the simulation holds, so this shows without integrating
     viewer.t = float(trajectory.times[index])
-    for particle, body, (x, y), (vx, vy) in zip(
+    for particle, body, (x, y, z), (vx, vy, vz) in zip(
         viewer.particles,
         bodies,
         trajectory.positions[index],
@@ -188,8 +190,8 @@ def show_sample(
         strict=True,
     ):
         particle.m = body.mass
-        particle.x, particle.y = float(x), float(y)
-        particle.vx, particle.vy = float(vx), float(vy)
+        particle.x, particle.y, particle.z = float(x), float(y), float(z)
+        particle.vx, particle.vy, particle.vz = float(vx), float(vy), float(vz)
 
 
 def free_port() -> int:
@@ -291,6 +293,8 @@ def simulation_controls(preset: str) -> SimulationControls:
 
 
 DEFAULT_MESSAGE = 'Meet at the old bridge at noon. Bring the map.'
+# the sliders stay in the plane, but derived bodies have all seven values
+DERIVED_FIELDS: tuple[BodyField, ...] = ('mass', 'x', 'y', 'z', 'vx', 'vy', 'vz')
 
 
 @dataclass
@@ -315,10 +319,10 @@ class DemoPanel:
 
 
 def derived_table(bodies: list[Body]) -> str:
-    header = ''.join(f'<th>{name}</th>' for name in ('body', *FIELDS))
+    header = ''.join(f'<th>{name}</th>' for name in ('body', *DERIVED_FIELDS))
     rows = ''.join(
         f'<tr><td>{number}</td>'
-        + ''.join(f'<td>{getattr(body, field):.6f}</td>' for field in FIELDS)
+        + ''.join(f'<td>{getattr(body, field):.6f}</td>' for field in DERIVED_FIELDS)
         + '</tr>'
         for number, body in enumerate(bodies, start=1)
     )

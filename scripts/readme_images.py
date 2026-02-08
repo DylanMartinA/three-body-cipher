@@ -50,7 +50,7 @@ def throughput_rates(benchmark: dict[str, Any]) -> dict[str, float]:
 def figures() -> dict[str, Figure]:
     config = RunConfig(duration=70.0, sample_interval=0.01)
     original, nudged = run_twins(pythagorean(), perturb(pythagorean(), 0, 'x', 1e-8), config)
-    seed, nonce = DEMO_SEEDS['demo seed 1'], DEMO_NONCES['demo nonce 1']
+    seed, nonce = DEMO_SEEDS['demo seed 2'], DEMO_NONCES['demo nonce 2']
     window = run(
         derive_bodies(seed, nonce, DEFAULT_PARAMS.seeding, DEFAULT_KEYSTREAM),
         sampling_window(DEFAULT_KEYSTREAM),
@@ -66,7 +66,7 @@ def figures() -> dict[str, Figure]:
         'pythagorean': plot_trajectory(original),
         'separation': plot_separation(original.times, phase_space_separation(original, nudged)),
         'derived_orbit': plot_derived_orbits(
-            {'demo seed 1, demo nonce 1': (seed, nonce)}, DEFAULT_PARAMS
+            {'demo seed 2, demo nonce 2': (seed, nonce)}, DEFAULT_PARAMS
         ),
         'keystream_bits': plot_bit_images(streams, rows=64),
         'broken_energy': plot_energy_error(run(broken, sampling_window(DEFAULT_KEYSTREAM))),

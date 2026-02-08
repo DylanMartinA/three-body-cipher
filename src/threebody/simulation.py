@@ -11,8 +11,10 @@ class Body:
     mass: float
     x: float
     y: float
+    z: float
     vx: float
     vy: float
+    vz: float
 
 
 # IAS15's own default tolerance
@@ -41,7 +43,7 @@ def build_simulation(bodies: list[Body], epsilon: float = IAS15_EPSILON) -> rebo
     sim.integrator = 'ias15'
     sim.integrator.epsilon = epsilon
     for body in bodies:
-        sim.add(m=body.mass, x=body.x, y=body.y, vx=body.vx, vy=body.vy)
+        sim.add(m=body.mass, x=body.x, y=body.y, z=body.z, vx=body.vx, vy=body.vy, vz=body.vz)
     return sim
 
 
@@ -66,7 +68,7 @@ def run(bodies: list[Body], config: RunConfig, min_distance: float = 0.0) -> Tra
     sim.exit_min_distance = min_distance
     targets = sample_times(config)
     times = np.empty_like(targets)
-    positions = np.empty((len(targets), len(bodies), 2))
+    positions = np.empty((len(targets), len(bodies), 3))
     velocities = np.empty_like(positions)
     energies = np.empty_like(targets)
     for index, target in enumerate(targets):
@@ -81,8 +83,8 @@ def run(bodies: list[Body], config: RunConfig, min_distance: float = 0.0) -> Tra
                 index,
             )
         times[index] = sim.t
-        positions[index] = [(particle.x, particle.y) for particle in sim.particles]
-        velocities[index] = [(particle.vx, particle.vy) for particle in sim.particles]
+        positions[index] = [(particle.x, particle.y, particle.z) for particle in sim.particles]
+        velocities[index] = [(particle.vx, particle.vy, particle.vz) for particle in sim.particles]
         energies[index] = sim.energy()
     return Trajectory(times=times, positions=positions, velocities=velocities, energies=energies)
 

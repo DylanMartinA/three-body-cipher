@@ -16,7 +16,7 @@ TEXTS = ['', 'x', 'Meet at the old bridge at noon.', 'déjà vu, a naïve café 
 
 
 def params(extractor: Extractor = 'hashed') -> PublicParams:
-    # a short window derives in milliseconds; 21 samples give a cap of 672 hashed or 315 raw
+    # a short window derives in milliseconds; 21 samples give a cap of 672 hashed or 441 raw
     short = replace(DEFAULT_KEYSTREAM, warmup=1.0, duration=2.0, extractor=extractor)
     return PublicParams(keystream=short, seeding=DEFAULT_SEEDING)
 

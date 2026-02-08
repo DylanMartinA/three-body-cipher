@@ -1,11 +1,12 @@
 import itertools
 import math
+from collections.abc import Callable
 
 import numpy as np
 import pytest
 import rebound
 
-from threebody.presets import pythagorean
+from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import (
     IAS15_EPSILON,
     Body,
@@ -19,9 +20,14 @@ from threebody.simulation import (
 )
 
 BODIES = [
-    Body(mass=1.0, x=1.0, y=0.0, vx=0.0, vy=0.5),
-    Body(mass=2.0, x=-0.5, y=0.25, vx=0.1, vy=-0.25),
-    Body(mass=3.0, x=0.0, y=-1.0, vx=-0.2, vy=0.0),
+    Body(mass=1.0, x=1.0, y=0.0, z=0.0, vx=0.0, vy=0.5, vz=0.0),
+    Body(mass=2.0, x=-0.5, y=0.25, z=0.0, vx=0.1, vy=-0.25, vz=0.0),
+    Body(mass=3.0, x=0.0, y=-1.0, z=0.0, vx=-0.2, vy=0.0, vz=0.0),
+]
+OUT_OF_PLANE = [
+    Body(mass=1.0, x=1.0, y=0.0, z=0.5, vx=0.0, vy=0.5, vz=-0.1),
+    Body(mass=2.0, x=-0.5, y=0.25, z=-0.25, vx=0.1, vy=-0.25, vz=0.2),
+    Body(mass=3.0, x=0.0, y=-1.0, z=0.0, vx=-0.2, vy=0.0, vz=-0.05),
 ]
 
 
@@ -50,16 +56,18 @@ def test_run_uses_the_configured_epsilon() -> None:
 
 
 def test_adds_bodies_in_order() -> None:
-    sim = build_simulation(BODIES)
-    assert sim.N == len(BODIES)
-    for body, particle in zip(BODIES, sim.particles, strict=True):
+    sim = build_simulation(OUT_OF_PLANE)
+    assert sim.N == len(OUT_OF_PLANE)
+    for body, particle in zip(OUT_OF_PLANE, sim.particles, strict=True):
         assert particle.m == body.mass
-        assert (particle.x, particle.y) == (body.x, body.y)
-        assert (particle.vx, particle.vy) == (body.vx, body.vy)
+        assert (particle.x, particle.y, particle.z) == (body.x, body.y, body.z)
+        assert (particle.vx, particle.vy, particle.vz) == (body.vx, body.vy, body.vz)
 
 
-def test_stays_in_plane() -> None:
-    sim = build_simulation(BODIES)
+@pytest.mark.parametrize('preset', [figure_eight, pythagorean])
+def test_planar_presets_stay_in_plane(preset: Callable[[], list[Body]]) -> None:
+    sim = build_simulation(preset())
+    sim.integrate(20.0)
     for particle in sim.particles:
         assert particle.z == 0.0
         assert particle.vz == 0.0
@@ -92,23 +100,21 @@ def test_sample_times_start_after_warmup() -> None:
 
 
 def test_run_integrates_through_warmup_before_the_first_sample() -> None:
-    trajectory = run(BODIES, RunConfig(duration=1.0, sample_interval=0.5, warmup=2.0))
-    sim = build_simulation(BODIES)
+    trajectory = run(OUT_OF_PLANE, RunConfig(duration=1.0, sample_interval=0.5, warmup=2.0))
+    sim = build_simulation(OUT_OF_PLANE)
     sim.integrate(2.0, exact_finish_time=1)
     assert trajectory.times[0] == 2.0
+    np.testing.assert_array_equal(trajectory.positions[0], [(p.x, p.y, p.z) for p in sim.particles])
     np.testing.assert_array_equal(
-        trajectory.positions[0], [(particle.x, particle.y) for particle in sim.particles]
-    )
-    np.testing.assert_array_equal(
-        trajectory.velocities[0], [(particle.vx, particle.vy) for particle in sim.particles]
+        trajectory.velocities[0], [(p.vx, p.vy, p.vz) for p in sim.particles]
     )
 
 
 def test_run_returns_arrays_per_sample_body_and_axis() -> None:
     trajectory = run(BODIES, RunConfig(duration=2.0, sample_interval=0.1))
     assert trajectory.times.shape == (21,)
-    assert trajectory.positions.shape == (21, 3, 2)
-    assert trajectory.velocities.shape == (21, 3, 2)
+    assert trajectory.positions.shape == (21, 3, 3)
+    assert trajectory.velocities.shape == (21, 3, 3)
 
 
 def test_run_lands_exactly_on_sample_times() -> None:
@@ -118,29 +124,40 @@ def test_run_lands_exactly_on_sample_times() -> None:
 
 
 def test_run_first_sample_is_initial_state() -> None:
-    trajectory = run(BODIES, RunConfig(duration=1.0, sample_interval=0.5))
-    np.testing.assert_array_equal(trajectory.positions[0], [(body.x, body.y) for body in BODIES])
-    np.testing.assert_array_equal(trajectory.velocities[0], [(body.vx, body.vy) for body in BODIES])
+    trajectory = run(OUT_OF_PLANE, RunConfig(duration=1.0, sample_interval=0.5))
+    np.testing.assert_array_equal(
+        trajectory.positions[0], [(body.x, body.y, body.z) for body in OUT_OF_PLANE]
+    )
+    np.testing.assert_array_equal(
+        trajectory.velocities[0], [(body.vx, body.vy, body.vz) for body in OUT_OF_PLANE]
+    )
 
 
-def test_run_moves_the_bodies() -> None:
-    trajectory = run(BODIES, RunConfig(duration=1.0, sample_interval=0.5))
-    assert not np.array_equal(trajectory.positions[-1], trajectory.positions[0])
+def test_run_moves_the_bodies_in_every_direction() -> None:
+    trajectory = run(OUT_OF_PLANE, RunConfig(duration=1.0, sample_interval=0.5))
+    moved = trajectory.positions[-1] != trajectory.positions[0]
+    assert moved.all()
+
+
+def test_planar_bodies_keep_z_at_zero() -> None:
+    trajectory = run(BODIES, RunConfig(duration=10.0, sample_interval=0.5))
+    assert not trajectory.positions[..., 2].any()
+    assert not trajectory.velocities[..., 2].any()
 
 
 def test_run_with_a_min_distance_keeps_the_samples_before_a_head_on_fall() -> None:
     # at rest on one line, so they fall straight into each other; unguarded, this run stalls
     head_on = [
-        Body(mass=1.0, x=-1.0, y=0.0, vx=0.0, vy=0.0),
-        Body(mass=1.0, x=0.3, y=0.0, vx=0.0, vy=0.0),
-        Body(mass=1.0, x=1.0, y=0.0, vx=0.0, vy=0.0),
+        Body(mass=1.0, x=-1.0, y=0.0, z=0.0, vx=0.0, vy=0.0, vz=0.0),
+        Body(mass=1.0, x=0.3, y=0.0, z=0.0, vx=0.0, vy=0.0, vz=0.0),
+        Body(mass=1.0, x=1.0, y=0.0, z=0.0, vx=0.0, vy=0.0, vz=0.0),
     ]
     config = RunConfig(duration=2.0, sample_interval=0.05)
     trajectory = run(head_on, config, min_distance=1e-5)
     taken = len(trajectory.times)
     assert 0 < taken < len(sample_times(config))
     np.testing.assert_array_equal(trajectory.times, sample_times(config)[:taken])
-    assert trajectory.positions.shape == (taken, 3, 2)
+    assert trajectory.positions.shape == (taken, 3, 3)
     assert trajectory.energies.shape == (taken,)
 
 
@@ -171,7 +188,7 @@ def test_initial_energy_matches_kinetic_plus_potential() -> None:
 
 
 def test_relative_energy_error_against_initial_energy() -> None:
-    empty = np.zeros((3, 3, 2))
+    empty = np.zeros((3, 3, 3))
     trajectory = Trajectory(
         times=np.array([0.0, 1.0, 2.0]),
         positions=empty,

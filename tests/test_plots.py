@@ -47,7 +47,7 @@ def test_plot_trajectory_draws_a_path_per_body() -> None:
     paths = [line for line in axes.get_lines() if str(line.get_label()).startswith('body')]
     assert len(paths) == 3
     for body, path in enumerate(paths):
-        np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:, body])
+        np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:, body, :2])
 
 
 def test_plot_trajectory_renders_with_agg() -> None:
@@ -62,10 +62,10 @@ def test_plot_orbit_frame_draws_each_path_up_to_the_frame_and_marks_where_it_is(
     paths = [line for line in axes.get_lines() if str(line.get_label()).startswith('body')]
     assert len(paths) == 3
     for body, path in enumerate(paths):
-        np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:21, body])
+        np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:21, body, :2])
     markers = [line for line in axes.get_lines() if line.get_marker() == 'o']
     for body, marker in enumerate(markers):
-        np.testing.assert_array_equal(marker.get_xydata(), [trajectory.positions[20, body]])
+        np.testing.assert_array_equal(marker.get_xydata(), [trajectory.positions[20, body, :2]])
     assert axes.get_title() == 't = 2.00'
 
 
@@ -93,7 +93,7 @@ def test_plot_twin_frame_draws_each_run_in_its_own_panel_up_to_the_frame() -> No
     for axes, trajectory in zip(figure.axes, (original, nudged), strict=True):
         paths = [line for line in axes.get_lines() if str(line.get_label()).startswith('body')]
         for body, path in enumerate(paths):
-            np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:21, body])
+            np.testing.assert_array_equal(path.get_xydata(), trajectory.positions[:21, body, :2])
 
 
 def test_plot_twin_frame_gives_both_panels_the_limits_of_both_runs() -> None:
@@ -120,7 +120,7 @@ def test_plot_keystream_frame_shows_the_orbit_and_only_the_bits_taken_so_far() -
     orbit, bits = figure.axes
     assert orbit.get_title() == 't = 0.50'
     paths = [line for line in orbit.get_lines() if str(line.get_label()).startswith('body')]
-    np.testing.assert_array_equal(paths[0].get_xydata(), window.positions[:6, 0])
+    np.testing.assert_array_equal(paths[0].get_xydata(), window.positions[:6, 0, :2])
     (image,) = bits.get_images()
     shown = image.get_array()
     assert isinstance(shown, np.ma.MaskedArray)
@@ -141,8 +141,8 @@ def test_plot_derived_orbits_draws_the_window_each_seed_and_nonce_derive() -> No
         paths = [line for line in lines if str(line.get_label()).startswith('body')]
         starts = [line for line in lines if line not in paths]
         for body, (path, start) in enumerate(zip(paths, starts, strict=True)):
-            np.testing.assert_array_equal(path.get_xydata(), window.positions[:, body])
-            np.testing.assert_array_equal(start.get_xydata(), window.positions[:1, body])
+            np.testing.assert_array_equal(path.get_xydata(), window.positions[:, body, :2])
+            np.testing.assert_array_equal(start.get_xydata(), window.positions[:1, body, :2])
 
 
 def test_plot_derived_orbits_has_one_legend_entry_per_body() -> None:

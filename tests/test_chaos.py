@@ -1,5 +1,6 @@
 import math
 from collections.abc import Callable
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -56,12 +57,12 @@ def test_run_twins_start_apart_by_the_nudge() -> None:
 
 def test_phase_space_separation_combines_positions_and_velocities() -> None:
     times = np.array([0.0, 1.0])
-    zeros = np.zeros((2, 3, 2))
+    zeros = np.zeros((2, 3, 3))
     first = Trajectory(times=times, positions=zeros, velocities=zeros, energies=np.zeros(2))
     positions = zeros.copy()
     velocities = zeros.copy()
-    positions[1, 0] = (3.0, 4.0)
-    velocities[1, 2] = (12.0, 0.0)
+    positions[1, 0] = (0.0, 3.0, 4.0)
+    velocities[1, 2] = (0.0, 0.0, 12.0)
     second = Trajectory(
         times=times, positions=positions, velocities=velocities, energies=np.zeros(2)
     )
@@ -104,19 +105,45 @@ def test_lyapunov_estimate_reports_one_value_per_renormalization() -> None:
     assert estimate.exponents.shape == estimate.times.shape
 
 
-def test_lyapunov_estimate_first_interval_matches_twin_runs() -> None:
-    bodies = pythagorean()
+def tilted_pythagorean() -> list[Body]:
+    return [
+        replace(body, z=0.3 * index, vz=0.1 * index) for index, body in enumerate(pythagorean())
+    ]
+
+
+@pytest.mark.parametrize('preset', [pythagorean, tilted_pythagorean])
+def test_lyapunov_estimate_first_interval_matches_twin_runs(
+    preset: Callable[[], list[Body]],
+) -> None:
+    bodies = preset()
     original, nudged = run_twins(bodies, perturb(bodies, 0, 'x', 1e-7), RunConfig(0.1, 0.1))
     stretch = phase_space_separation(original, nudged)[1] / 1e-7
     estimate = lyapunov_estimate(bodies, RunConfig(0.1, 0.1), 1e-7)
     assert estimate.exponents[0] == pytest.approx(math.log(stretch) / 0.1, rel=1e-12)
 
 
+def test_lyapunov_estimate_follows_an_orbit_out_of_the_plane() -> None:
+    # every interval after the first starts from the renormalized shadow, so this only matches the
+    # variational equations if the rescaling carries z and vz along; measured 0.2802 and 0.2801
+    estimate = lyapunov_estimate(tilted_pythagorean(), SAME_RUN, INITIAL_SEPARATION)
+    assert estimate.exponents[-1] == pytest.approx(
+        variational_exponent(tilted_pythagorean(), 70.0), abs=0.02
+    )
+
+
 def test_lyapunov_estimate_starts_after_the_warmup() -> None:
     warmup = run(pythagorean(), RunConfig(duration=0.0, sample_interval=0.1, warmup=5.0))
     at_warmup = [
-        Body(mass=body.mass, x=float(x), y=float(y), vx=float(vx), vy=float(vy))
-        for body, (x, y), (vx, vy) in zip(
+        Body(
+            mass=body.mass,
+            x=float(x),
+            y=float(y),
+            z=float(z),
+            vx=float(vx),
+            vy=float(vy),
+            vz=float(vz),
+        )
+        for body, (x, y, z), (vx, vy, vz) in zip(
             pythagorean(), warmup.positions[0], warmup.velocities[0], strict=True
         )
     ]
@@ -147,7 +174,7 @@ def variational_exponent(bodies: list[Body], duration: float) -> float:
     variation = sim.add_variation()
     variation.particles[0].x = 1.0
     sim.integrate(duration, exact_finish_time=1)
-    tangent = [(p.x, p.y, p.vx, p.vy) for p in variation.particles]
+    tangent = [(p.x, p.y, p.z, p.vx, p.vy, p.vz) for p in variation.particles]
     return math.log(float(np.linalg.norm(tangent))) / duration
 
 

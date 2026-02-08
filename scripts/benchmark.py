@@ -61,7 +61,7 @@ def emit(record: dict[str, Any]) -> None:
 
 def outer_body(masses: list[float], state: NDArray[np.float64]) -> tuple[str, float]:
     # the closest pair is the binary and the third body the one that might leave
-    positions, velocities = state[:, :2], state[:, 2:]
+    positions, velocities = state[:, :3], state[:, 3:]
     pairs = [(0, 1), (0, 2), (1, 2)]
     first, second = min(
         pairs, key=lambda pair: float(np.linalg.norm(positions[pair[0]] - positions[pair[1]]))

@@ -167,7 +167,7 @@ def matching_prefix(first: bytes, second: bytes) -> int:
 
 
 def config_distance(first: list[Body], second: list[Body]) -> float:
-    # over all fifteen values, masses included
+    # over all twenty-one values, masses included
     first_values = [astuple(body) for body in first]
     second_values = [astuple(body) for body in second]
     return float(np.linalg.norm(np.subtract(first_values, second_values)))

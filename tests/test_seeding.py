@@ -1,7 +1,8 @@
 import functools
 import hashlib
-from dataclasses import replace
+from dataclasses import astuple, replace
 
+import numpy as np
 import pytest
 
 from threebody.encounters import escape_flags
@@ -26,11 +27,11 @@ SEED = bytes(range(32))
 NONCE = bytes(NONCE_SIZE)
 # the seeds below were measured with the defaults and NONCE
 # counters 0 and 1 each eject a body inside the window, 2 is kept
-REJECTED_FIRST = hashlib.sha256(bytes([0])).digest()
-OTHER_SEED = hashlib.sha256(bytes([28])).digest()
-# counter 6 passed the window check alone: body 1 is leaving at the last sample, 2.35 from the
-# other two's center of mass, and crosses the escape distance 2.3 after the window ends
-LEAVING_SEED = hashlib.sha256(bytes([15])).digest()
+REJECTED_FIRST = hashlib.sha256(bytes([4])).digest()
+OTHER_SEED = hashlib.sha256(bytes([3])).digest()
+# counter 2 passed the window check alone: body 3 is leaving at the last sample, 0.74 from the
+# other two's center of mass, and is first flagged 7.3 after the window ends
+LEAVING_SEED = hashlib.sha256(bytes([7])).digest()
 
 
 @functools.cache
@@ -85,11 +86,9 @@ def test_derived_bodies_follow_the_draw_order() -> None:
         position_range=(0.0, 1.0),
         velocity_range=(0.0, 1.0),
     )
-    draws = unit_floats(SEED, NONCE, 0, 15)
+    draws = unit_floats(SEED, NONCE, 0, 21)
     bodies = candidate_bodies(SEED, NONCE, config, 0)
-    assert [
-        value for body in bodies for value in (body.mass, body.x, body.y, body.vx, body.vy)
-    ] == draws
+    assert [value for body in bodies for value in astuple(body)] == draws
 
 
 def test_derived_bodies_stay_inside_the_public_ranges() -> None:
@@ -102,15 +101,31 @@ def test_derived_bodies_stay_inside_the_public_ranges() -> None:
             assert inside(body.mass, DEFAULT_SEEDING.mass_range)
             assert inside(body.x, DEFAULT_SEEDING.position_range)
             assert inside(body.y, DEFAULT_SEEDING.position_range)
+            assert inside(body.z, DEFAULT_SEEDING.position_range)
             assert inside(body.vx, DEFAULT_SEEDING.velocity_range)
             assert inside(body.vy, DEFAULT_SEEDING.velocity_range)
+            assert inside(body.vz, DEFAULT_SEEDING.velocity_range)
+
+
+def test_candidates_are_drawn_out_of_the_plane() -> None:
+    for counter in range(20):
+        for body in candidate_bodies(SEED, NONCE, DEFAULT_SEEDING, counter):
+            assert body.z != 0.0
+            assert body.vz != 0.0
+
+
+def test_accepted_orbits_move_out_of_the_plane() -> None:
+    for seed in (REJECTED_FIRST, OTHER_SEED):
+        window = run(list(accepted(seed)), sampling_window(DEFAULT_KEYSTREAM))
+        # measured spreads in z of 1.1 to 3.5 across the bodies of both
+        assert (np.ptp(window.positions[..., 2], axis=0) > 0.1).all()
 
 
 def test_internal_energy_matches_rebound_in_the_center_of_mass_frame() -> None:
     bodies = [
-        Body(mass=1.0, x=1.0, y=0.0, vx=0.3, vy=0.5),
-        Body(mass=2.0, x=-0.5, y=0.25, vx=0.4, vy=-0.25),
-        Body(mass=3.0, x=0.0, y=-1.0, vx=0.1, vy=0.0),
+        Body(mass=1.0, x=1.0, y=0.0, z=0.5, vx=0.3, vy=0.5, vz=-0.2),
+        Body(mass=2.0, x=-0.5, y=0.25, z=-0.25, vx=0.4, vy=-0.25, vz=0.1),
+        Body(mass=3.0, x=0.0, y=-1.0, z=0.0, vx=0.1, vy=0.0, vz=0.3),
     ]
     sim = build_simulation(bodies)
     sim.move_to_com()
@@ -119,7 +134,9 @@ def test_internal_energy_matches_rebound_in_the_center_of_mass_frame() -> None:
 
 def test_internal_energy_ignores_bulk_motion() -> None:
     bodies = pythagorean()
-    drifting = [replace(body, vx=body.vx + 7.0, vy=body.vy - 3.0) for body in bodies]
+    drifting = [
+        replace(body, vx=body.vx + 7.0, vy=body.vy - 3.0, vz=body.vz + 2.0) for body in bodies
+    ]
     assert internal_energy(drifting) == pytest.approx(internal_energy(bodies), rel=1e-12)
 
 
@@ -167,7 +184,7 @@ def test_derive_bodies_gives_up_after_max_attempts() -> None:
 def test_center_of_mass_frame_has_no_offset_or_momentum() -> None:
     bodies = candidate_bodies(SEED, NONCE, DEFAULT_SEEDING, 0)
     shifted = to_center_of_mass_frame(bodies)
-    for field in ('x', 'y', 'vx', 'vy'):
+    for field in ('x', 'y', 'z', 'vx', 'vy', 'vz'):
         weighted = sum(body.mass * getattr(body, field) for body in shifted)
         assert weighted == pytest.approx(0.0, abs=1e-15)
 
@@ -175,7 +192,7 @@ def test_center_of_mass_frame_has_no_offset_or_momentum() -> None:
 def test_center_of_mass_frame_keeps_relative_positions_velocities_and_energy() -> None:
     bodies = candidate_bodies(SEED, NONCE, DEFAULT_SEEDING, 0)
     shifted = to_center_of_mass_frame(bodies)
-    for field in ('x', 'y', 'vx', 'vy'):
+    for field in ('x', 'y', 'z', 'vx', 'vy', 'vz'):
         before = getattr(bodies[1], field) - getattr(bodies[0], field)
         after = getattr(shifted[1], field) - getattr(shifted[0], field)
         assert after == pytest.approx(before, rel=1e-12)
@@ -196,11 +213,11 @@ def test_different_nonces_give_different_configs() -> None:
     assert accepted(OTHER_SEED) != accepted(OTHER_SEED, other_nonce)
 
 
-@pytest.mark.parametrize('seed', [REJECTED_FIRST, OTHER_SEED], ids=['sha256 of 0', 'sha256 of 28'])
+@pytest.mark.parametrize('seed', [REJECTED_FIRST, OTHER_SEED], ids=['sha256 of 4', 'sha256 of 3'])
 def test_accepted_configs_are_bound_and_centered_with_no_momentum(seed: bytes) -> None:
     bodies = list(accepted(seed))
     assert internal_energy(bodies) < 0.0
-    for field in ('x', 'y', 'vx', 'vy'):
+    for field in ('x', 'y', 'z', 'vx', 'vy', 'vz'):
         weighted = sum(body.mass * getattr(body, field) for body in bodies)
         assert weighted == pytest.approx(0.0, abs=1e-15)
 
@@ -216,11 +233,11 @@ def test_rejected_candidates_are_regenerated_with_the_next_counter() -> None:
 
 
 def test_rejects_a_body_already_leaving_at_the_end_of_the_window() -> None:
-    bodies = to_center_of_mass_frame(candidate_bodies(LEAVING_SEED, NONCE, DEFAULT_SEEDING, 6))
+    bodies = to_center_of_mass_frame(candidate_bodies(LEAVING_SEED, NONCE, DEFAULT_SEEDING, 2))
     window = sampling_window(DEFAULT_KEYSTREAM)
     in_window = escape_flags(bodies, run(bodies, window), DEFAULT_SEEDING.escape_distance)
     assert not in_window.any()
-    past = run(bodies, replace(window, duration=window.duration + 5.0))
-    assert escape_flags(bodies, past, DEFAULT_SEEDING.escape_distance)[-1, 0]
+    past = run(bodies, replace(window, duration=window.duration + 10.0))
+    assert escape_flags(bodies, past, DEFAULT_SEEDING.escape_distance)[-1, 2]
     assert not is_acceptable(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
     assert rejection(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == 'leaving'

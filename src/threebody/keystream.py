@@ -10,7 +10,7 @@ from threebody.simulation import Body, RunConfig, Trajectory, run, sample_times
 
 INT64_LIMIT = 2.0**63
 HASH_DOMAIN = b'threebody keystream sample v1'
-STATE_SIZE = 15
+STATE_SIZE = 21
 HASH_SIZE = 32
 
 Extractor = Literal['raw', 'hashed']
@@ -45,7 +45,7 @@ def sampling_window(config: KeystreamConfig) -> RunConfig:
 
 
 def state_vectors(trajectory: Trajectory) -> NDArray[np.float64]:
-    # x1 y1 x2 y2 x3 y3, the velocities in the same order, then distances 12, 13, 23
+    # x1 y1 z1 x2 y2 z2 x3 y3 z3, the velocities in the same order, then distances 12, 13, 23
     samples = len(trajectory.times)
     return np.concatenate(
         [
