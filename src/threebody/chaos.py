@@ -39,7 +39,7 @@ def phase_space_separation(first: Trajectory, second: Trajectory) -> NDArray[np.
 
 
 def phase_space_state(sim: rebound.Simulation) -> NDArray[np.float64]:
-    return np.array([(p.x, p.y, p.vx, p.vy) for p in sim.particles], dtype=np.float64)
+    return np.array([(p.x, p.y, p.z, p.vx, p.vy, p.vz) for p in sim.particles], dtype=np.float64)
 
 
 def lyapunov_estimate(
@@ -64,6 +64,7 @@ def lyapunov_estimate(
         log_stretch += math.log(separation / initial_separation)
         exponents[index] = log_stretch / (time - start)
         rescaled = reference_state + offset * (initial_separation / separation)
-        for particle, (x, y, vx, vy) in zip(shadow.particles, rescaled, strict=True):
-            particle.x, particle.y, particle.vx, particle.vy = x, y, vx, vy
+        for particle, (x, y, z, vx, vy, vz) in zip(shadow.particles, rescaled, strict=True):
+            particle.x, particle.y, particle.z = x, y, z
+            particle.vx, particle.vy, particle.vz = vx, vy, vz
     return LyapunovEstimate(times=times, exponents=exponents)

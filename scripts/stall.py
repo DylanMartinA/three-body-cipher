@@ -50,7 +50,7 @@ def guarded(limit: float) -> None:
     try:
         sim.integrate(DEFAULT_KEYSTREAM.warmup + DEFAULT_KEYSTREAM.duration, exact_finish_time=1)
     except rebound.Encounter:
-        positions = phase_space_state(sim)[:, :2]
+        positions = phase_space_state(sim)[:, :3]
         closest = min(
             float(np.linalg.norm(positions[first] - positions[second]))
             for first, second in ((0, 1), (0, 2), (1, 2))
