@@ -2,6 +2,7 @@ import functools
 import hashlib
 from dataclasses import astuple, replace
 
+import numpy as np
 import pytest
 
 from threebody.encounters import escape_flags
@@ -104,6 +105,20 @@ def test_derived_bodies_stay_inside_the_public_ranges() -> None:
             assert inside(body.vx, DEFAULT_SEEDING.velocity_range)
             assert inside(body.vy, DEFAULT_SEEDING.velocity_range)
             assert inside(body.vz, DEFAULT_SEEDING.velocity_range)
+
+
+def test_candidates_are_drawn_out_of_the_plane() -> None:
+    for counter in range(20):
+        for body in candidate_bodies(SEED, NONCE, DEFAULT_SEEDING, counter):
+            assert body.z != 0.0
+            assert body.vz != 0.0
+
+
+def test_accepted_orbits_move_out_of_the_plane() -> None:
+    for seed in (REJECTED_FIRST, OTHER_SEED):
+        window = run(list(accepted(seed)), sampling_window(DEFAULT_KEYSTREAM))
+        # measured spreads in z of 1.1 to 3.5 across the bodies of both
+        assert (np.ptp(window.positions[..., 2], axis=0) > 0.1).all()
 
 
 def test_internal_energy_matches_rebound_in_the_center_of_mass_frame() -> None:

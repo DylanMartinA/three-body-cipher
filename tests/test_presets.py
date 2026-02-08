@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from threebody.encounters import min_sampled_pair_distance
+from threebody.keystream import state_vectors
 from threebody.presets import (
     DEMO_NONCES,
     DEMO_SEEDS,
@@ -39,6 +40,16 @@ def test_figure_eight_returns_to_start_after_one_period() -> None:
 def test_preset_is_planar(preset: Callable[[], list[Body]]) -> None:
     for body in preset():
         assert (body.z, body.vz) == (0.0, 0.0)
+
+
+@pytest.mark.parametrize('preset', [figure_eight, pythagorean])
+def test_preset_runs_stay_exactly_in_the_plane(preset: Callable[[], list[Body]]) -> None:
+    trajectory = run(preset(), RunConfig(duration=70.0, sample_interval=0.1))
+    assert not trajectory.positions[..., 2].any()
+    assert not trajectory.velocities[..., 2].any()
+    # so the z and vz slots of every state vector are zero too
+    states = state_vectors(trajectory)
+    assert not states[:, [2, 5, 8, 11, 14, 17]].any()
 
 
 def test_pythagorean_starts_at_rest() -> None:
