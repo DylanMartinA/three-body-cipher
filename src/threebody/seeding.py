@@ -8,7 +8,7 @@ import numpy as np
 
 from threebody.encounters import escape_flags
 from threebody.keystream import KeystreamConfig, sampling_window
-from threebody.simulation import Body, Trajectory, run
+from threebody.simulation import Body, IntegrationStalled, Trajectory, run
 
 SEED_SIZE = 32
 NONCE_SIZE = 16
@@ -16,7 +16,7 @@ SEED_DOMAIN = b'threebody seed expansion v2'
 DRAWS_PER_BODY = 7
 MOTION_FIELDS = ('x', 'y', 'z', 'vx', 'vy', 'vz')
 
-Rejection = Literal['unbound', 'drift', 'escape', 'leaving']
+Rejection = Literal['unbound', 'stall', 'drift', 'escape', 'leaving']
 
 
 @dataclass(frozen=True)
@@ -120,7 +120,10 @@ def rejection(
         return 'unbound'
     # the same run the keystream samples, since a run with other stops drifts away from it;
     # a body that escaped during the warm-up is still flagged at the first sample
-    trajectory = run(bodies, sampling_window(keystream))
+    try:
+        trajectory = run(bodies, sampling_window(keystream))
+    except IntegrationStalled:
+        return 'stall'
     # first, since once the integration has broken the escape checks read motion that isn't there
     if energy_drift(bodies, trajectory) > seeding.max_energy_drift:
         return 'drift'
