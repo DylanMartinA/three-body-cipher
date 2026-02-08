@@ -22,10 +22,10 @@ def pythagorean() -> list[Body]:
     ]
 
 
-# fixed and plainly not secret; every pairing of these derived in under 0.6 s, while some pairings
-# of other numbers took over 15 s
-DEMO_SEED_NUMBERS = (1, 2, 3)
-DEMO_NONCE_NUMBERS = (1, 4)
+# fixed and plainly not secret; every pairing of these derived in under 0.1 s, while some pairings
+# of other numbers took over 1 s
+DEMO_SEED_NUMBERS = (2, 3, 5)
+DEMO_NONCE_NUMBERS = (2, 3)
 DEMO_SEEDS = {
     f'demo seed {number}': hashlib.sha256(f'demo panel seed {number}'.encode()).digest()
     for number in DEMO_SEED_NUMBERS

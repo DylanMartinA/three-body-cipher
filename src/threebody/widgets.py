@@ -293,6 +293,8 @@ def simulation_controls(preset: str) -> SimulationControls:
 
 
 DEFAULT_MESSAGE = 'Meet at the old bridge at noon. Bring the map.'
+# the sliders stay in the plane, but derived bodies have all seven values
+DERIVED_FIELDS: tuple[BodyField, ...] = ('mass', 'x', 'y', 'z', 'vx', 'vy', 'vz')
 
 
 @dataclass
@@ -317,10 +319,10 @@ class DemoPanel:
 
 
 def derived_table(bodies: list[Body]) -> str:
-    header = ''.join(f'<th>{name}</th>' for name in ('body', *FIELDS))
+    header = ''.join(f'<th>{name}</th>' for name in ('body', *DERIVED_FIELDS))
     rows = ''.join(
         f'<tr><td>{number}</td>'
-        + ''.join(f'<td>{getattr(body, field):.6f}</td>' for field in FIELDS)
+        + ''.join(f'<td>{getattr(body, field):.6f}</td>' for field in DERIVED_FIELDS)
         + '</tr>'
         for number, body in enumerate(bodies, start=1)
     )

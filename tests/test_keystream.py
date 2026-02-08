@@ -33,8 +33,8 @@ GOLDEN_NONCE = bytes(NONCE_SIZE)
 # recorded on macOS arm64 with Python 3.14.10, NumPy 2.5.4 and REBOUND 5.2.2. This only pins
 # this machine; whether other machines agree is for the evaluation to find out
 GOLDEN_FIRST_32 = {
-    'hashed': '4e48a7961797df6ea5013630c9673d50d5ef9b137bc7e54b13ff13b97670b834',
-    'raw': '6a1600ee1d009726007af9005aef003ecb009d81c60557002a8d00326200f9cd',
+    'hashed': 'e9f8a9d4b4e1100fd4d15060d5d634052c56e7441b37a235863867cf18127a38',
+    'raw': '8ceb2837b596b90e3f7bf867b5bafef98d016cbe9e087ddc0afc645a1d173906',
 }
 SEEDED_RUN = """
 import hashlib

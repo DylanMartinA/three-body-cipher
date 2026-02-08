@@ -10,8 +10,8 @@ from threebody.simulation import Body, run
 
 SEED_SIZE = 32
 NONCE_SIZE = 16
-SEED_DOMAIN = b'threebody seed expansion v1'
-DRAWS_PER_BODY = 5
+SEED_DOMAIN = b'threebody seed expansion v2'
+DRAWS_PER_BODY = 7
 MOTION_FIELDS = ('x', 'y', 'z', 'vx', 'vy', 'vz')
 
 Rejection = Literal['unbound', 'escape', 'leaving']
@@ -31,8 +31,8 @@ DEFAULT_SEEDING = SeedingConfig(
     position_range=(-1.0, 1.0),
     velocity_range=(-0.5, 0.5),
     escape_distance=5.0,
-    # measured: 87% of candidates rejected over 300 seeds with the default window, all for an
-    # escape, so running out of 256 attempts has a chance of about 1e-15
+    # measured: 68% of candidates rejected over 100 seeds with the default window, all for an
+    # escape or a body leaving, so running out of 256 attempts has a chance of about 1e-43
     max_attempts=256,
 )
 
@@ -60,16 +60,16 @@ def candidate_bodies(seed: bytes, nonce: bytes, config: SeedingConfig, counter: 
     units = unit_floats(seed, nonce, counter, 3 * DRAWS_PER_BODY)
     bodies = []
     for offset in range(0, len(units), DRAWS_PER_BODY):
-        mass, x, y, vx, vy = units[offset : offset + DRAWS_PER_BODY]
+        mass, x, y, z, vx, vy, vz = units[offset : offset + DRAWS_PER_BODY]
         bodies.append(
             Body(
                 mass=scale(mass, config.mass_range),
                 x=scale(x, config.position_range),
                 y=scale(y, config.position_range),
-                z=0.0,
+                z=scale(z, config.position_range),
                 vx=scale(vx, config.velocity_range),
                 vy=scale(vy, config.velocity_range),
-                vz=0.0,
+                vz=scale(vz, config.velocity_range),
             )
         )
     return bodies

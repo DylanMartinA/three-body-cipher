@@ -1,4 +1,5 @@
 import socket
+from dataclasses import astuple
 
 import numpy as np
 import pytest
@@ -297,8 +298,8 @@ def test_the_panel_starts_on_the_first_demo_pair_shown_to_the_last_sample() -> N
     assert (panel.play.max, panel.play.value, panel.frame_slider.max) == (last, last, last)
     assert shows_key_frame(panel, last)
     for body in bodies:
-        assert f'<td>{body.mass:.6f}</td>' in panel.derived.value
-        assert f'<td>{body.vy:.6f}</td>' in panel.derived.value
+        for value in astuple(body):
+            assert f'<td>{value:.6f}</td>' in panel.derived.value
 
 
 @pytest.mark.parametrize('nonce', list(DEMO_NONCES))
@@ -327,7 +328,7 @@ def test_the_panel_starts_with_the_default_message_encrypted() -> None:
         panel.seed.value, panel.nonce.value, DEFAULT_MESSAGE.encode(), DEFAULT_PARAMS
     )
     assert panel.sealed == expected
-    assert panel.ciphertext.value == ciphertext_text('demo seed 1', 'demo nonce 1', expected)
+    assert panel.ciphertext.value == ciphertext_text('demo seed 2', 'demo nonce 2', expected)
     assert panel.decrypted.value == ''
 
 
@@ -344,7 +345,7 @@ def test_typing_a_message_says_what_it_takes_and_encrypt_encrypts_it() -> None:
     panel.encrypt_button.click()
     expected = encrypt(panel.seed.value, panel.nonce.value, b'x' * 100, DEFAULT_PARAMS)
     assert panel.sealed == expected
-    assert panel.ciphertext.value == ciphertext_text('demo seed 1', 'demo nonce 1', expected)
+    assert panel.ciphertext.value == ciphertext_text('demo seed 2', 'demo nonce 2', expected)
 
 
 def test_an_empty_message_takes_no_keystream() -> None:
@@ -370,26 +371,26 @@ def test_decrypting_with_the_same_seed_gives_the_message_back_as_text() -> None:
     panel = demo_panel()
     panel.decrypt_button.click()
     assert panel.decrypted.value == preformatted(
-        f'decrypted with demo seed 1, as text:\n{DEFAULT_MESSAGE}'
+        f'decrypted with demo seed 2, as text:\n{DEFAULT_MESSAGE}'
     )
 
 
 def test_decrypting_takes_the_nonce_from_the_ciphertext_not_the_dropdown() -> None:
     panel = demo_panel()
-    panel.nonce.value = DEMO_NONCES['demo nonce 4']
+    panel.nonce.value = DEMO_NONCES['demo nonce 3']
     panel.decrypt_button.click()
     assert DEFAULT_MESSAGE in panel.decrypted.value
 
 
 def test_decrypting_with_another_seed_shows_bytes_that_are_not_text_as_a_repr() -> None:
     panel = demo_panel()
-    panel.seed.value = DEMO_SEEDS['demo seed 2']
+    panel.seed.value = DEMO_SEEDS['demo seed 3']
     panel.decrypt_button.click()
-    wrong = decrypt(DEMO_SEEDS['demo seed 2'], panel.sealed, DEFAULT_PARAMS)
+    wrong = decrypt(DEMO_SEEDS['demo seed 3'], panel.sealed, DEFAULT_PARAMS)
     with pytest.raises(UnicodeDecodeError):
         wrong.decode()
     assert panel.decrypted.value == preformatted(
-        f'decrypted with demo seed 2, not valid UTF-8, so as a repr:\n{wrong!r}'
+        f'decrypted with demo seed 3, not valid UTF-8, so as a repr:\n{wrong!r}'
     )
 
 

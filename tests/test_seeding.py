@@ -1,6 +1,6 @@
 import functools
 import hashlib
-from dataclasses import replace
+from dataclasses import astuple, replace
 
 import pytest
 
@@ -26,11 +26,11 @@ SEED = bytes(range(32))
 NONCE = bytes(NONCE_SIZE)
 # the seeds below were measured with the defaults and NONCE
 # counters 0 and 1 each eject a body inside the window, 2 is kept
-REJECTED_FIRST = hashlib.sha256(bytes([0])).digest()
-OTHER_SEED = hashlib.sha256(bytes([28])).digest()
-# counter 6 passed the window check alone: body 1 is leaving at the last sample, 2.35 from the
-# other two's center of mass, and crosses the escape distance 2.3 after the window ends
-LEAVING_SEED = hashlib.sha256(bytes([15])).digest()
+REJECTED_FIRST = hashlib.sha256(bytes([4])).digest()
+OTHER_SEED = hashlib.sha256(bytes([3])).digest()
+# counter 2 passed the window check alone: body 3 is leaving at the last sample, 0.74 from the
+# other two's center of mass, and is first flagged 7.3 after the window ends
+LEAVING_SEED = hashlib.sha256(bytes([7])).digest()
 
 
 @functools.cache
@@ -85,11 +85,9 @@ def test_derived_bodies_follow_the_draw_order() -> None:
         position_range=(0.0, 1.0),
         velocity_range=(0.0, 1.0),
     )
-    draws = unit_floats(SEED, NONCE, 0, 15)
+    draws = unit_floats(SEED, NONCE, 0, 21)
     bodies = candidate_bodies(SEED, NONCE, config, 0)
-    assert [
-        value for body in bodies for value in (body.mass, body.x, body.y, body.vx, body.vy)
-    ] == draws
+    assert [value for body in bodies for value in astuple(body)] == draws
 
 
 def test_derived_bodies_stay_inside_the_public_ranges() -> None:
@@ -102,8 +100,10 @@ def test_derived_bodies_stay_inside_the_public_ranges() -> None:
             assert inside(body.mass, DEFAULT_SEEDING.mass_range)
             assert inside(body.x, DEFAULT_SEEDING.position_range)
             assert inside(body.y, DEFAULT_SEEDING.position_range)
+            assert inside(body.z, DEFAULT_SEEDING.position_range)
             assert inside(body.vx, DEFAULT_SEEDING.velocity_range)
             assert inside(body.vy, DEFAULT_SEEDING.velocity_range)
+            assert inside(body.vz, DEFAULT_SEEDING.velocity_range)
 
 
 def test_internal_energy_matches_rebound_in_the_center_of_mass_frame() -> None:
@@ -198,7 +198,7 @@ def test_different_nonces_give_different_configs() -> None:
     assert accepted(OTHER_SEED) != accepted(OTHER_SEED, other_nonce)
 
 
-@pytest.mark.parametrize('seed', [REJECTED_FIRST, OTHER_SEED], ids=['sha256 of 0', 'sha256 of 28'])
+@pytest.mark.parametrize('seed', [REJECTED_FIRST, OTHER_SEED], ids=['sha256 of 4', 'sha256 of 3'])
 def test_accepted_configs_are_bound_and_centered_with_no_momentum(seed: bytes) -> None:
     bodies = list(accepted(seed))
     assert internal_energy(bodies) < 0.0
@@ -218,11 +218,11 @@ def test_rejected_candidates_are_regenerated_with_the_next_counter() -> None:
 
 
 def test_rejects_a_body_already_leaving_at_the_end_of_the_window() -> None:
-    bodies = to_center_of_mass_frame(candidate_bodies(LEAVING_SEED, NONCE, DEFAULT_SEEDING, 6))
+    bodies = to_center_of_mass_frame(candidate_bodies(LEAVING_SEED, NONCE, DEFAULT_SEEDING, 2))
     window = sampling_window(DEFAULT_KEYSTREAM)
     in_window = escape_flags(bodies, run(bodies, window), DEFAULT_SEEDING.escape_distance)
     assert not in_window.any()
-    past = run(bodies, replace(window, duration=window.duration + 5.0))
-    assert escape_flags(bodies, past, DEFAULT_SEEDING.escape_distance)[-1, 0]
+    past = run(bodies, replace(window, duration=window.duration + 10.0))
+    assert escape_flags(bodies, past, DEFAULT_SEEDING.escape_distance)[-1, 2]
     assert not is_acceptable(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
     assert rejection(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == 'leaving'

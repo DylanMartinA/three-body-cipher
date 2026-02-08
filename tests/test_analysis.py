@@ -227,7 +227,7 @@ def test_summarize_checks_the_p_values_are_spread_evenly() -> None:
 
 
 def test_quick_configs_skip_seeds_that_need_more_attempts() -> None:
-    # measured: seed 0 of this label is accepted at counter 3, seeds 1 and 2 at 0 and 1
+    # measured: seed 0 of this label is accepted at counter 2, seeds 1 and 2 at 0
     configs = quick_configs('evaluation', 2, 2)
     seeds = [hashlib.shake_256(f'evaluation {index}'.encode()).digest(32) for index in (1, 2)]
     assert [seed for seed, _ in configs] == seeds
