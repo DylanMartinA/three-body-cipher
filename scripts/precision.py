@@ -3,7 +3,6 @@ from pathlib import Path
 from typing import Any
 
 from threebody.analysis import (
-    energy_drift,
     environment,
     quick_configs,
     results_json,
@@ -11,6 +10,7 @@ from threebody.analysis import (
     summarize,
 )
 from threebody.keystream import DEFAULT_KEYSTREAM, keystream_from_run, sampling_window
+from threebody.seeding import energy_drift
 from threebody.simulation import run
 
 RESULTS = Path(__file__).resolve().parent.parent / 'results'

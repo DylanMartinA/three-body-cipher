@@ -14,6 +14,7 @@ from threebody.seeding import (
     SEED_DOMAIN,
     candidate_bodies,
     derive_bodies,
+    energy_drift,
     internal_energy,
     is_acceptable,
     rejection,
@@ -21,7 +22,7 @@ from threebody.seeding import (
     to_center_of_mass_frame,
     unit_floats,
 )
-from threebody.simulation import Body, build_simulation, run
+from threebody.simulation import Body, Trajectory, build_simulation, run
 
 SEED = bytes(range(32))
 NONCE = bytes(NONCE_SIZE)
@@ -138,6 +139,30 @@ def test_internal_energy_ignores_bulk_motion() -> None:
         replace(body, vx=body.vx + 7.0, vy=body.vy - 3.0, vz=body.vz + 2.0) for body in bodies
     ]
     assert internal_energy(drifting) == pytest.approx(internal_energy(bodies), rel=1e-12)
+
+
+def trajectory_with_energies(energies: list[float]) -> Trajectory:
+    samples = len(energies)
+    zeros = np.zeros((samples, 3, 3))
+    return Trajectory(
+        times=np.arange(samples, dtype=np.float64),
+        positions=zeros,
+        velocities=zeros,
+        energies=np.array(energies),
+    )
+
+
+def test_energy_drift_is_the_largest_relative_change() -> None:
+    initial = internal_energy(pythagorean())
+    trajectory = trajectory_with_energies([initial, 1.5 * initial, 0.9 * initial])
+    assert energy_drift(pythagorean(), trajectory) == pytest.approx(0.5)
+
+
+def test_energy_drift_counts_a_change_before_the_first_sample() -> None:
+    # a window that starts after the warm-up, already at twice the starting energy
+    initial = internal_energy(pythagorean())
+    trajectory = trajectory_with_energies([2 * initial, 2 * initial])
+    assert energy_drift(pythagorean(), trajectory) == pytest.approx(1.0)
 
 
 def test_rejects_a_config_that_is_not_bound() -> None:

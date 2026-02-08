@@ -14,7 +14,6 @@ from threebody.analysis import (
     byte_chi_square,
     byte_histogram,
     config_distance,
-    energy_drift,
     environment,
     flip_bit,
     markdown_table,
@@ -32,9 +31,8 @@ from threebody.analysis import (
 from threebody.cipher import encrypt
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import DEFAULT_KEYSTREAM, capacity, keystream, sampling_window
-from threebody.presets import pythagorean
-from threebody.seeding import DEFAULT_SEEDING, derive_bodies, internal_energy
-from threebody.simulation import Body, Trajectory, run
+from threebody.seeding import DEFAULT_SEEDING, derive_bodies
+from threebody.simulation import Body, run
 
 
 def test_byte_histogram_counts_every_value() -> None:
@@ -233,30 +231,6 @@ def test_quick_configs_skip_seeds_that_need_more_attempts() -> None:
     assert [seed for seed, _ in configs] == seeds
     for seed, bodies in configs:
         assert bodies == derive_bodies(seed, EVALUATION_NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
-
-
-def trajectory_with_energies(energies: list[float]) -> Trajectory:
-    samples = len(energies)
-    zeros = np.zeros((samples, 3, 2))
-    return Trajectory(
-        times=np.arange(samples, dtype=np.float64),
-        positions=zeros,
-        velocities=zeros,
-        energies=np.array(energies),
-    )
-
-
-def test_energy_drift_is_the_largest_relative_change() -> None:
-    initial = internal_energy(pythagorean())
-    trajectory = trajectory_with_energies([initial, 1.5 * initial, 0.9 * initial])
-    assert energy_drift(pythagorean(), trajectory) == pytest.approx(0.5)
-
-
-def test_energy_drift_counts_a_change_before_the_first_sample() -> None:
-    # a window that starts after the warm-up, already at twice the starting energy
-    initial = internal_energy(pythagorean())
-    trajectory = trajectory_with_energies([2 * initial, 2 * initial])
-    assert energy_drift(pythagorean(), trajectory) == pytest.approx(1.0)
 
 
 def test_environment_names_the_versions_the_results_depend_on() -> None:

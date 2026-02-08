@@ -20,7 +20,6 @@ from numpy.typing import NDArray
 from threebody.analysis import (
     EVALUATION_NONCE,
     EXTRACTOR_CONFIGS,
-    energy_drift,
     environment,
     results_json,
 )
@@ -31,6 +30,7 @@ from threebody.seeding import (
     DEFAULT_SEEDING,
     SEED_SIZE,
     candidate_bodies,
+    energy_drift,
     internal_energy,
     rejection,
     to_center_of_mass_frame,

@@ -71,6 +71,7 @@ file:
             "position_range": [-1.0, 1.0],
             "velocity_range": [-0.5, 0.5],
             "escape_distance": 5.0,
+            "max_energy_drift": 0.001,
             "max_attempts": 256
         }
     }
