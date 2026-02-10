@@ -5,11 +5,14 @@ from collections.abc import Callable
 import numpy as np
 import pytest
 import rebound
+from numpy.typing import NDArray
 
+from threebody.chaos import BodyField, perturb
 from threebody.presets import figure_eight, pythagorean
 from threebody.simulation import (
     IAS15_EPSILON,
     Body,
+    IntegrationStalled,
     RunConfig,
     Trajectory,
     build_simulation,
@@ -24,6 +27,38 @@ BODIES = [
     Body(mass=2.0, x=-0.5, y=0.25, z=0.0, vx=0.1, vy=-0.25, vz=0.0),
     Body(mass=3.0, x=0.0, y=-1.0, z=0.0, vx=-0.2, vy=0.0, vz=0.0),
 ]
+# the candidate in results/stall.json, two bodies falling together almost head on; unguarded,
+# its window check never finished
+STALLED_PASS = [
+    Body(
+        mass=1.0716464286600247,
+        x=-0.693179698303548,
+        y=-0.4551642604057023,
+        z=0.0,
+        vx=0.10852227068798481,
+        vy=-0.24993651233520317,
+        vz=0.0,
+    ),
+    Body(
+        mass=1.1552757831939606,
+        x=0.34339772048719286,
+        y=0.29856887618500355,
+        z=0.0,
+        vx=-0.052305092894135874,
+        vy=0.44362841763586536,
+        vz=0.0,
+    ),
+    Body(
+        mass=1.0441846540808504,
+        x=0.33147822683569894,
+        y=0.1368012461083547,
+        z=0.0,
+        vx=-0.05350652917201726,
+        vy=-0.23431640738963064,
+        vz=0.0,
+    ),
+]
+WINDOW = RunConfig(duration=50.0, sample_interval=0.1, warmup=10.0)
 OUT_OF_PLANE = [
     Body(mass=1.0, x=1.0, y=0.0, z=0.5, vx=0.0, vy=0.5, vz=-0.1),
     Body(mass=2.0, x=-0.5, y=0.25, z=-0.25, vx=0.1, vy=-0.25, vz=0.2),
@@ -168,6 +203,39 @@ def test_run_with_a_min_distance_it_never_reaches_matches_an_unguarded_run() -> 
     unguarded = run(pythagorean(), config)
     np.testing.assert_array_equal(guarded.positions, unguarded.positions)
     np.testing.assert_array_equal(guarded.velocities, unguarded.velocities)
+
+
+def test_run_raises_at_the_recorded_close_pass_instead_of_hanging() -> None:
+    with pytest.raises(
+        IntegrationStalled, match='stalled at t = 0.460172 on the way to the sample'
+    ):
+        run(STALLED_PASS, WINDOW)
+
+
+@pytest.mark.parametrize('field', ['x', 'y'])
+def test_run_raises_on_the_figure_eight_nudged_by_1e_14(field: BodyField) -> None:
+    # under ias15's default step rule the first step already shrinks to about 4e-18
+    nudged = perturb(figure_eight(), 0, field, 1e-14)
+    with pytest.raises(IntegrationStalled, match='ias15 wanted a step under 1e-14'):
+        run(nudged, RunConfig(duration=10.0, sample_interval=0.1))
+
+
+def unguarded_states(bodies: list[Body], config: RunConfig) -> NDArray[np.float64]:
+    sim = build_simulation(bodies)
+    states = []
+    for target in sample_times(config):
+        sim.integrate(target, exact_finish_time=1)
+        states.append([(p.x, p.y, p.z, p.vx, p.vy, p.vz) for p in sim.particles])
+    return np.array(states)
+
+
+def test_the_guard_leaves_a_run_that_never_stalls_unchanged() -> None:
+    # through the pythagorean problem's close passes, the closest about 4e-4
+    trajectory = run(pythagorean(), WINDOW)
+    np.testing.assert_array_equal(
+        np.concatenate([trajectory.positions, trajectory.velocities], axis=2),
+        unguarded_states(pythagorean(), WINDOW),
+    )
 
 
 def test_first_samples_cuts_every_array_to_the_count() -> None:
