@@ -1,10 +1,11 @@
 import io
 
 import numpy as np
-from matplotlib import colormaps
+from matplotlib import colormaps, rc_context
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
+from mpl_toolkits.mplot3d.axes3d import Axes3D
 from numpy.typing import NDArray
 
 from threebody.chaos import LyapunovEstimate
@@ -101,15 +102,31 @@ def plot_twin_frame(
     return figure
 
 
+def draw_trajectory_3d(axes: Axes3D, trajectory: Trajectory) -> None:
+    for body, color in enumerate(SERIES_COLORS):
+        x, y, z = trajectory.positions[:, body].T
+        axes.plot(x, y, z, color=color, linewidth=1.0, label=f'body {body + 1}')
+        axes.plot(x[:1], y[:1], z[:1], 'o', color=color, markersize=6)
+        axes.text(x[0], y[0], z[0], f'  {body + 1}')
+    for axis in (axes.xaxis, axes.yaxis, axes.zaxis):
+        axis.set_pane_color('white')
+        axis.set_major_locator(MaxNLocator(4))
+    axes.set_aspect('equal')
+    axes.set_xlabel('x')
+    axes.set_ylabel('y')
+    axes.set_zlabel('z')
+
+
 def plot_derived_orbits(orbits: dict[str, tuple[bytes, bytes]], params: PublicParams) -> Figure:
     figure = Figure(figsize=(4.5 * len(orbits) + 1.5, 4.5), layout='constrained')
-    panels = figure.subplots(1, len(orbits), squeeze=False)[0]
+    # 3d axes take their grid style from rcParams when they are made, and ignore grid() arguments
+    with rc_context({'grid.color': GRID_COLOR, 'grid.linewidth': 0.5}):
+        panels = figure.subplots(1, len(orbits), squeeze=False, subplot_kw={'projection': '3d'})[0]
     for axes, (title, (seed, nonce)) in zip(panels, orbits.items(), strict=True):
         bodies = derive_bodies(seed, nonce, params.seeding, params.keystream)
-        style(axes)
         # the run the keystream samples, which starts after the warm-up; drawing the warm-up too
         # would add stops, and those change the orbit
-        draw_trajectory(axes, run(bodies, sampling_window(params.keystream)))
+        draw_trajectory_3d(axes, run(bodies, sampling_window(params.keystream)))
         axes.set_title(title)
     # every panel has the same three bodies, so one panel's handles cover the legend
     figure.legend(*panels[0].get_legend_handles_labels(), loc='outside right upper', frameon=False)

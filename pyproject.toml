@@ -52,6 +52,11 @@ untyped_calls_exclude = ["nbformat"]
 module = ["rebound", "rebound.*"]
 ignore_missing_imports = true
 
+# ships inside matplotlib but without a py.typed marker of its own
+[[tool.mypy.overrides]]
+module = ["mpl_toolkits", "mpl_toolkits.*"]
+ignore_missing_imports = true
+
 [[tool.mypy.overrides]]
 module = ["scipy", "scipy.*"]
 ignore_missing_imports = true

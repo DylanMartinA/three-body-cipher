@@ -2,6 +2,7 @@ from dataclasses import replace
 
 import numpy as np
 from matplotlib.patches import Rectangle
+from mpl_toolkits.mplot3d.art3d import Line3D
 
 from threebody.chaos import LyapunovEstimate, perturb
 from threebody.config_files import DEFAULT_PARAMS
@@ -130,10 +131,11 @@ def test_plot_keystream_frame_shows_the_orbit_and_only_the_bits_taken_so_far() -
     assert not_taken[6:].all() and not not_taken[:6].any()
 
 
-def test_plot_derived_orbits_draws_the_window_each_seed_and_nonce_derive() -> None:
+def test_plot_derived_orbits_draws_the_window_each_seed_and_nonce_derive_in_3d() -> None:
     orbits = {'first': (SEED, NONCE), 'second': (SEED, OTHER_NONCE)}
     figure = plot_derived_orbits(orbits, SHORT_PARAMS)
     assert [axes.get_title() for axes in figure.axes] == ['first', 'second']
+    assert [axes.name for axes in figure.axes] == ['3d', '3d']
     for axes, (seed, nonce) in zip(figure.axes, orbits.values(), strict=True):
         bodies = derive_bodies(seed, nonce, SHORT_PARAMS.seeding, SHORT_PARAMS.keystream)
         window = run(bodies, sampling_window(SHORT_PARAMS.keystream))
@@ -141,8 +143,9 @@ def test_plot_derived_orbits_draws_the_window_each_seed_and_nonce_derive() -> No
         paths = [line for line in lines if str(line.get_label()).startswith('body')]
         starts = [line for line in lines if line not in paths]
         for body, (path, start) in enumerate(zip(paths, starts, strict=True)):
-            np.testing.assert_array_equal(path.get_xydata(), window.positions[:, body, :2])
-            np.testing.assert_array_equal(start.get_xydata(), window.positions[:1, body, :2])
+            assert isinstance(path, Line3D) and isinstance(start, Line3D)
+            np.testing.assert_array_equal(path.get_data_3d(), window.positions[:, body].T)
+            np.testing.assert_array_equal(start.get_data_3d(), window.positions[:1, body].T)
 
 
 def test_plot_derived_orbits_has_one_legend_entry_per_body() -> None:
