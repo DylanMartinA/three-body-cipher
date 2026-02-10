@@ -4,9 +4,11 @@ import math
 from dataclasses import dataclass, replace
 from typing import Literal
 
+import numpy as np
+
 from threebody.encounters import escape_flags
 from threebody.keystream import KeystreamConfig, sampling_window
-from threebody.simulation import Body, run
+from threebody.simulation import Body, IntegrationStalled, Trajectory, run
 
 SEED_SIZE = 32
 NONCE_SIZE = 16
@@ -14,7 +16,7 @@ SEED_DOMAIN = b'threebody seed expansion v2'
 DRAWS_PER_BODY = 7
 MOTION_FIELDS = ('x', 'y', 'z', 'vx', 'vy', 'vz')
 
-Rejection = Literal['unbound', 'escape', 'leaving']
+Rejection = Literal['unbound', 'stall', 'drift', 'escape', 'leaving']
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,7 @@ class SeedingConfig:
     position_range: tuple[float, float]
     velocity_range: tuple[float, float]
     escape_distance: float
+    max_energy_drift: float
     max_attempts: int
 
 
@@ -31,6 +34,9 @@ DEFAULT_SEEDING = SeedingConfig(
     position_range=(-1.0, 1.0),
     velocity_range=(-0.5, 0.5),
     escape_distance=5.0,
+    # measured over 3300 seeds: no candidate that passed the escape checks drifted past 1.7e-4,
+    # while every broken run in the 2d evaluation was past 1e-2
+    max_energy_drift=1e-3,
     # measured: 68% of candidates rejected over 100 seeds with the default window, all for an
     # escape or a body leaving, so running out of 256 attempts has a chance of about 1e-43
     max_attempts=256,
@@ -101,6 +107,12 @@ def internal_energy(bodies: list[Body]) -> float:
     return kinetic + potential
 
 
+def energy_drift(bodies: list[Body], trajectory: Trajectory) -> float:
+    # against the energy at t = 0, so a blow-up during the warm-up still counts
+    initial = internal_energy(bodies)
+    return float(np.abs((trajectory.energies - initial) / initial).max())
+
+
 def rejection(
     bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig
 ) -> Rejection | None:
@@ -108,7 +120,13 @@ def rejection(
         return 'unbound'
     # the same run the keystream samples, since a run with other stops drifts away from it;
     # a body that escaped during the warm-up is still flagged at the first sample
-    trajectory = run(bodies, sampling_window(keystream))
+    try:
+        trajectory = run(bodies, sampling_window(keystream))
+    except IntegrationStalled:
+        return 'stall'
+    # first, since once the integration has broken the escape checks read motion that isn't there
+    if energy_drift(bodies, trajectory) > seeding.max_energy_drift:
+        return 'drift'
     if escape_flags(bodies, trajectory, seeding.escape_distance).any():
         return 'escape'
     # nothing past the window can flag a body that is already leaving at the last sample but

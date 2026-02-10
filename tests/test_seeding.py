@@ -1,5 +1,6 @@
 import functools
 import hashlib
+import math
 from dataclasses import astuple, replace
 
 import numpy as np
@@ -14,6 +15,7 @@ from threebody.seeding import (
     SEED_DOMAIN,
     candidate_bodies,
     derive_bodies,
+    energy_drift,
     internal_energy,
     is_acceptable,
     rejection,
@@ -21,7 +23,7 @@ from threebody.seeding import (
     to_center_of_mass_frame,
     unit_floats,
 )
-from threebody.simulation import Body, build_simulation, run
+from threebody.simulation import Body, Trajectory, build_simulation, run
 
 SEED = bytes(range(32))
 NONCE = bytes(NONCE_SIZE)
@@ -32,6 +34,67 @@ OTHER_SEED = hashlib.sha256(bytes([3])).digest()
 # counter 2 passed the window check alone: body 3 is leaving at the last sample, 0.74 from the
 # other two's center of mass, and is first flagged 7.3 after the window ends
 LEAVING_SEED = hashlib.sha256(bytes([7])).digest()
+# configs 83 and 82 of the 2d evaluation, recorded before derivation moved to 3d; the 2d
+# derivation accepted both. 83 jumps to an energy error of 0.041 at t = 22.7
+DRIFTED_IN_2D = [
+    Body(
+        mass=1.4470364496562802,
+        x=0.4973356581283479,
+        y=0.27677902378807206,
+        z=0.0,
+        vx=0.36873138757066054,
+        vy=0.2538672449611482,
+        vz=0.0,
+    ),
+    Body(
+        mass=1.0483028720831231,
+        x=-0.8715890475155812,
+        y=-0.9809345096733195,
+        z=0.0,
+        vx=-0.5400174745926567,
+        vy=-0.2987209543265146,
+        vz=0.0,
+    ),
+    Body(
+        mass=1.4330411438004442,
+        x=0.13539491004892046,
+        y=0.4380942798539722,
+        z=0.0,
+        vx=0.022702845472526698,
+        vy=-0.037825238092572655,
+        vz=0.0,
+    ),
+]
+# 82 passes 1e4 at t = 17, where ias15 wanted steps of about 1e-19
+STALLED_IN_2D = [
+    Body(
+        mass=0.8354859055749135,
+        x=-0.09791167928226924,
+        y=-0.2869972813507057,
+        z=0.0,
+        vx=0.040719714748853886,
+        vy=-0.4384486737351624,
+        vz=0.0,
+    ),
+    Body(
+        mass=1.436414455381168,
+        x=0.6268845700820895,
+        y=0.4528245340032452,
+        z=0.0,
+        vx=-0.3160937660707009,
+        vy=0.026794232702415294,
+        vz=0.0,
+    ),
+    Body(
+        mass=1.4344326800174332,
+        x=-0.570721959764515,
+        y=-0.28628845996570507,
+        z=0.0,
+        vx=0.2928132584674696,
+        vy=0.22854335976587034,
+        vz=0.0,
+    ),
+]
 
 
 @functools.cache
@@ -138,6 +201,54 @@ def test_internal_energy_ignores_bulk_motion() -> None:
         replace(body, vx=body.vx + 7.0, vy=body.vy - 3.0, vz=body.vz + 2.0) for body in bodies
     ]
     assert internal_energy(drifting) == pytest.approx(internal_energy(bodies), rel=1e-12)
+
+
+def trajectory_with_energies(energies: list[float]) -> Trajectory:
+    samples = len(energies)
+    zeros = np.zeros((samples, 3, 3))
+    return Trajectory(
+        times=np.arange(samples, dtype=np.float64),
+        positions=zeros,
+        velocities=zeros,
+        energies=np.array(energies),
+    )
+
+
+def test_energy_drift_is_the_largest_relative_change() -> None:
+    initial = internal_energy(pythagorean())
+    trajectory = trajectory_with_energies([initial, 1.5 * initial, 0.9 * initial])
+    assert energy_drift(pythagorean(), trajectory) == pytest.approx(0.5)
+
+
+def test_energy_drift_counts_a_change_before_the_first_sample() -> None:
+    # a window that starts after the warm-up, already at twice the starting energy
+    initial = internal_energy(pythagorean())
+    trajectory = trajectory_with_energies([2 * initial, 2 * initial])
+    assert energy_drift(pythagorean(), trajectory) == pytest.approx(1.0)
+
+
+def test_rejects_a_config_whose_energy_drifts_past_the_threshold() -> None:
+    window = run(DRIFTED_IN_2D, sampling_window(DEFAULT_KEYSTREAM))
+    assert energy_drift(DRIFTED_IN_2D, window) > 0.04
+    assert rejection(DRIFTED_IN_2D, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == 'drift'
+    assert not is_acceptable(DRIFTED_IN_2D, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+
+
+def test_with_no_drift_threshold_the_drifting_config_passes_as_it_did_in_2d() -> None:
+    unchecked = replace(DEFAULT_SEEDING, max_energy_drift=math.inf)
+    assert rejection(DRIFTED_IN_2D, unchecked, DEFAULT_KEYSTREAM) is None
+
+
+def test_the_drift_threshold_sits_between_healthy_and_broken_runs() -> None:
+    healthy = [list(accepted(seed)) for seed in (REJECTED_FIRST, OTHER_SEED)]
+    window = sampling_window(DEFAULT_KEYSTREAM)
+    drifts = [energy_drift(bodies, run(bodies, window)) for bodies in healthy]
+    assert max(drifts) < DEFAULT_SEEDING.max_energy_drift < 1e-2
+
+
+def test_rejects_a_candidate_whose_integration_stalls() -> None:
+    assert rejection(STALLED_IN_2D, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == 'stall'
+    assert not is_acceptable(STALLED_IN_2D, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
 
 
 def test_rejects_a_config_that_is_not_bound() -> None:

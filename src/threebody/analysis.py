@@ -13,13 +13,7 @@ from numpy.typing import NDArray
 from scipy.stats import chi2
 
 from threebody.keystream import DEFAULT_KEYSTREAM, Extractor, KeystreamConfig, keystream_from_run
-from threebody.seeding import (
-    DEFAULT_SEEDING,
-    NONCE_SIZE,
-    SEED_SIZE,
-    derive_bodies,
-    internal_energy,
-)
+from threebody.seeding import DEFAULT_SEEDING, NONCE_SIZE, SEED_SIZE, derive_bodies
 from threebody.simulation import Body, Trajectory
 
 # NIST SP 800-22 passes a stream at a p-value of 0.01 or more
@@ -132,12 +126,6 @@ def quick_configs(label: str, count: int, max_attempts: int) -> list[tuple[bytes
             continue
         configs.append((seed, bodies))
     return configs
-
-
-def energy_drift(bodies: list[Body], trajectory: Trajectory) -> float:
-    # against the energy at t = 0, so a blow-up during the warm-up still counts
-    initial = internal_energy(bodies)
-    return float(np.abs((trajectory.energies - initial) / initial).max())
 
 
 def window_keystreams(trajectory: Trajectory, config: KeystreamConfig) -> dict[str, bytes]:

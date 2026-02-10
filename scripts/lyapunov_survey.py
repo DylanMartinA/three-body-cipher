@@ -1,10 +1,11 @@
 from pathlib import Path
 from typing import Any
 
-from threebody.analysis import energy_drift, environment, quick_configs, results_json
+from threebody.analysis import environment, quick_configs, results_json
 from threebody.chaos import lyapunov_estimate
 from threebody.keystream import DEFAULT_KEYSTREAM, sampling_window
 from threebody.presets import figure_eight, pythagorean
+from threebody.seeding import energy_drift
 from threebody.simulation import Body, run
 
 RESULTS = Path(__file__).resolve().parent.parent / 'results'
