@@ -8,7 +8,7 @@ import pytest
 
 from threebody.encounters import escape_flags
 from threebody.keystream import DEFAULT_KEYSTREAM, sampling_window
-from threebody.presets import figure_eight, pythagorean
+from threebody.presets import drifting_orbit, figure_eight, pythagorean
 from threebody.seeding import (
     DEFAULT_SEEDING,
     NONCE_SIZE,
@@ -34,38 +34,9 @@ OTHER_SEED = hashlib.sha256(bytes([3])).digest()
 # counter 2 passed the window check alone: body 3 is leaving at the last sample, 0.74 from the
 # other two's center of mass, and is first flagged 7.3 after the window ends
 LEAVING_SEED = hashlib.sha256(bytes([7])).digest()
-# configs 83 and 82 of the 2d evaluation, recorded before derivation moved to 3d; the 2d
-# derivation accepted both. 83 jumps to an energy error of 0.041 at t = 22.7
-DRIFTED_IN_2D = [
-    Body(
-        mass=1.4470364496562802,
-        x=0.4973356581283479,
-        y=0.27677902378807206,
-        z=0.0,
-        vx=0.36873138757066054,
-        vy=0.2538672449611482,
-        vz=0.0,
-    ),
-    Body(
-        mass=1.0483028720831231,
-        x=-0.8715890475155812,
-        y=-0.9809345096733195,
-        z=0.0,
-        vx=-0.5400174745926567,
-        vy=-0.2987209543265146,
-        vz=0.0,
-    ),
-    Body(
-        mass=1.4330411438004442,
-        x=0.13539491004892046,
-        y=0.4380942798539722,
-        z=0.0,
-        vx=0.022702845472526698,
-        vy=-0.037825238092572655,
-        vz=0.0,
-    ),
-]
-# 82 passes 1e4 at t = 17, where ias15 wanted steps of about 1e-19
+# config 82 of the 2d evaluation, recorded before derivation moved to 3d; the 2d derivation
+# accepted it, and it passes an energy error of 1e4 at t = 17, where ias15 wanted steps of
+# about 1e-19
 STALLED_IN_2D = [
     Body(
         mass=0.8354859055749135,
@@ -228,15 +199,16 @@ def test_energy_drift_counts_a_change_before_the_first_sample() -> None:
 
 
 def test_rejects_a_config_whose_energy_drifts_past_the_threshold() -> None:
-    window = run(DRIFTED_IN_2D, sampling_window(DEFAULT_KEYSTREAM))
-    assert energy_drift(DRIFTED_IN_2D, window) > 0.04
-    assert rejection(DRIFTED_IN_2D, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == 'drift'
-    assert not is_acceptable(DRIFTED_IN_2D, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    bodies = drifting_orbit()
+    window = run(bodies, sampling_window(DEFAULT_KEYSTREAM))
+    assert energy_drift(bodies, window) > 0.04
+    assert rejection(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM) == 'drift'
+    assert not is_acceptable(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
 
 
 def test_with_no_drift_threshold_the_drifting_config_passes_as_it_did_in_2d() -> None:
     unchecked = replace(DEFAULT_SEEDING, max_energy_drift=math.inf)
-    assert rejection(DRIFTED_IN_2D, unchecked, DEFAULT_KEYSTREAM) is None
+    assert rejection(drifting_orbit(), unchecked, DEFAULT_KEYSTREAM) is None
 
 
 def test_the_drift_threshold_sits_between_healthy_and_broken_runs() -> None:

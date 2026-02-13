@@ -22,6 +22,41 @@ def pythagorean() -> list[Body]:
     ]
 
 
+# config 83 of the 2d evaluation, recorded before derivation moved to 3d. The 2d derivation
+# accepted it, but its energy error jumps to 0.041 at a close pass near t = 22.7, so the drift
+# check rejects it now
+def drifting_orbit() -> list[Body]:
+    return [
+        Body(
+            mass=1.4470364496562802,
+            x=0.4973356581283479,
+            y=0.27677902378807206,
+            z=0.0,
+            vx=0.36873138757066054,
+            vy=0.2538672449611482,
+            vz=0.0,
+        ),
+        Body(
+            mass=1.0483028720831231,
+            x=-0.8715890475155812,
+            y=-0.9809345096733195,
+            z=0.0,
+            vx=-0.5400174745926567,
+            vy=-0.2987209543265146,
+            vz=0.0,
+        ),
+        Body(
+            mass=1.4330411438004442,
+            x=0.13539491004892046,
+            y=0.4380942798539722,
+            z=0.0,
+            vx=0.022702845472526698,
+            vy=-0.037825238092572655,
+            vz=0.0,
+        ),
+    ]
+
+
 # fixed and plainly not secret; every pairing of these derived in under 0.1 s, while some pairings
 # of other numbers took over 1 s
 DEMO_SEED_NUMBERS = (2, 3, 5)

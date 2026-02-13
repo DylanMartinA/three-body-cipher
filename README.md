@@ -84,8 +84,8 @@ environment:
     uv run jupyter lab
 
 - `examples.ipynb` has four short scenarios: the figure eight, the Pythagorean problem's chaos and
-  escape, a demo key's orbit and keystream, and an accepted orbit from the evaluation whose
-  integration broke.
+  escape, a demo key's orbit and keystream, and an orbit the 2D derivation accepted whose
+  integration broke, the kind derivation now rejects for drift.
 - `presets.ipynb` runs the figure-eight orbit and the Pythagorean problem, with their
   trajectories and energy error.
 - `chaos.ipynb` compares nearby runs of both presets, with their separation, Lyapunov estimates,
