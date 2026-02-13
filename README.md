@@ -15,17 +15,28 @@ to rely on, and the evaluation found no measurable benefit from the dynamics.
 ## How it works
 
 1. A 32 byte secret seed and a 16 byte public nonce go through SHAKE-256, which draws three
-   masses, positions and velocities. Candidates are drawn again until one is bound and no body
-   escapes, or is on its way out, by the end of the keystream window.
-2. REBOUND integrates the system with IAS15, in 2D with G = 1. After a 10 time unit warm-up, the
-   state is sampled every 0.1 time units for 50 time units, 501 samples in all.
-3. Each sample's 15 values, the positions, the velocities and the three pair distances, are fixed
-   to a grid of 2^-40. The default hashed extractor turns each sample into a 32 byte SHA-256
-   block. The raw extractor keeps the low 8 bits of each value instead.
-4. The message is XORed with the keystream, and the ciphertext is the nonce followed by the XORed
+   masses, and positions and velocities in x, y and z. Candidates are drawn again until one is
+   bound, its integration neither stalls nor drifts, and no body escapes, or is on its way out,
+   by the end of the keystream window.
+2. REBOUND integrates the system with IAS15, in 3D with G = 1. After a 10 time unit warm-up, the
+   state is sampled every 0.1 time units for 50 time units, 501 samples in all. The
+   figure-eight and Pythagorean presets in the notebooks stay in the plane.
+3. A candidate drifts if its relative energy error at any sample, against its energy at t = 0,
+   passes 1e-3. Three bodies on their own keep their energy exactly, so drift can only come from
+   the integration. Over 3300 seeds no 3D candidate that passed the escape checks drifted past
+   2e-4, while the broken runs the 2D evaluation found were all past 1e-2.
+4. A run stalls when IAS15 wants a step under 1e-14, too short to move the clock. Left alone,
+   IAS15 keeps shrinking its steps and never reaches the next sample, or comes out of the pass
+   with garbage. The check only reads the step sizes, so it is deterministic and leaves every
+   other run unchanged. During derivation a stall rejects the candidate; anywhere else the run
+   stops with an error instead of hanging.
+5. Each sample's 21 values, the positions and velocities in x, y and z and the three pair
+   distances, are fixed to a grid of 2^-40. The default hashed extractor turns each sample into a
+   32 byte SHA-256 block. The raw extractor keeps the low 8 bits of each value instead.
+6. The message is XORed with the keystream, and the ciphertext is the nonce followed by the XORed
    bytes.
 
-![The orbit a demo seed and nonce derive, over the keystream window](images/derived_orbit.png)
+![The orbit a demo seed and nonce derive in 3D, over the keystream window](images/derived_orbit.png)
 
 ![The first 64 samples of that orbit's keystream from each extractor, one row per sample](images/keystream_bits.png)
 
@@ -143,7 +154,7 @@ evaluation the energy error jumps past 1e4 partway through the window, and the b
 of thousands of units apart. Its keystream still decrypts, but no longer comes from three-body
 motion.
 
-![Relative energy error over the keystream window of evaluation config 82](images/broken_energy.png)
+![Relative energy error over the keystream window of config 83 from the 2D evaluation, which the drift check now rejects](images/broken_energy.png)
 
 The hashed keystream is about 2,300 times slower than SHAKE-256 once the orbit exists, and about
 58,000 times slower counting the derivation.

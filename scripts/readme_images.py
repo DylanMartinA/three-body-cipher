@@ -1,11 +1,10 @@
-import hashlib
 import json
 from pathlib import Path
 from typing import Any
 
 from matplotlib.figure import Figure
 
-from threebody.analysis import EVALUATION_NONCE, EXTRACTOR_CONFIGS
+from threebody.analysis import EXTRACTOR_CONFIGS
 from threebody.chaos import perturb, phase_space_separation, run_twins
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import (
@@ -22,15 +21,13 @@ from threebody.plots import (
     plot_throughput,
     plot_trajectory,
 )
-from threebody.presets import DEMO_NONCES, DEMO_SEEDS, pythagorean
-from threebody.seeding import SEED_SIZE, derive_bodies
+from threebody.presets import DEMO_NONCES, DEMO_SEEDS, drifting_orbit, pythagorean
+from threebody.seeding import derive_bodies
 from threebody.simulation import RunConfig, run
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGES = ROOT / 'images'
 RESULTS = ROOT / 'results'
-# config 82 of the evaluation, the second worst for energy drift in results/stats.json
-BROKEN_SEED_LABEL = b'evaluation 186'
 DPI = 150
 
 
@@ -59,8 +56,6 @@ def figures() -> dict[str, Figure]:
         extractor: (keystream_from_run(window, extractor_config), bits_per_sample(extractor_config))
         for extractor, extractor_config in EXTRACTOR_CONFIGS.items()
     }
-    broken_seed = hashlib.shake_256(BROKEN_SEED_LABEL).digest(SEED_SIZE)
-    broken = derive_bodies(broken_seed, EVALUATION_NONCE, DEFAULT_PARAMS.seeding, DEFAULT_KEYSTREAM)
     benchmark = json.loads((RESULTS / 'benchmark.json').read_text())
     return {
         'pythagorean': plot_trajectory(original),
@@ -69,7 +64,9 @@ def figures() -> dict[str, Figure]:
             {'demo seed 2, demo nonce 2': (seed, nonce)}, DEFAULT_PARAMS
         ),
         'keystream_bits': plot_bit_images(streams, rows=64),
-        'broken_energy': plot_energy_error(run(broken, sampling_window(DEFAULT_KEYSTREAM))),
+        'broken_energy': plot_energy_error(
+            run(drifting_orbit(), sampling_window(DEFAULT_KEYSTREAM))
+        ),
         'throughput': plot_throughput(throughput_rates(benchmark)),
     }
 
