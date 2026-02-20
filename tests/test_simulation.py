@@ -27,7 +27,7 @@ BODIES = [
     Body(mass=2.0, x=-0.5, y=0.25, z=0.0, vx=0.1, vy=-0.25, vz=0.0),
     Body(mass=3.0, x=0.0, y=-1.0, z=0.0, vx=-0.2, vy=0.0, vz=0.0),
 ]
-# the candidate in results/stall.json, two bodies falling together almost head on; unguarded,
+# the candidate in results/2d/stall.json, two bodies falling together almost head on; unguarded,
 # its window check never finished
 STALLED_PASS = [
     Body(

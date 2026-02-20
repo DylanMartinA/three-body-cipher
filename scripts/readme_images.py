@@ -27,7 +27,7 @@ from threebody.simulation import RunConfig, run
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGES = ROOT / 'images'
-RESULTS = ROOT / 'results'
+RESULTS = ROOT / 'results' / '2d'
 DPI = 150
 
 

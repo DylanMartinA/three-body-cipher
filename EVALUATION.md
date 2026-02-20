@@ -9,9 +9,10 @@ that change with the integrator's tolerance or sample grid, and derivations that
 The statistical tests below are diagnostics. Passing them is not evidence of security, and failing
 them is only evidence of the specific structure each test looks for.
 
-Unless the text says otherwise, every number here comes from a file in `results/`, written by a
-script in `scripts/` on macOS arm64 with Python 3.14.10, NumPy 2.5.4 and REBOUND 5.2.2.
-`notebooks/evaluation.ipynb` plots the same files.
+Unless the text says otherwise, every number here comes from a file in `results/2d/`, written by a
+script in `scripts/` on macOS arm64 with Python 3.14.10, NumPy 2.5.4 and REBOUND 5.2.2. The
+scripts wrote them to `results/` while the derivation was still 2D, and they were moved to
+`results/2d/` as a baseline. `notebooks/evaluation.ipynb` plots the same files.
 
 ## What was measured
 
@@ -38,12 +39,12 @@ does not check that the integration stays accurate.
 
 - In 9 of the 100 evaluation configs the largest relative energy error over the run is above 1e-2,
   and in the worst two it is 7e4 and 2e5. 18 of the 100 are above 1e-6. (`energy_drift` in
-  `results/stats.json`.)
+  `results/2d/stats.json`.)
 - In the rejection survey's 300 seeds, 10 accepted configs are above 1e-2 and 47 above 1e-6
-  (`results/rejections.json`). Across both samples that is 19 of 400 above 1e-2, about 5%.
+  (`results/2d/rejections.json`). Across both samples that is 19 of 400 above 1e-2, about 5%.
 - A bound triple cannot fly apart, but with that much energy added the bodies can. Two of the
   broken runs show no stretching at all over the window (log stretch 0 in
-  `results/lyapunov_survey.json`), which is what bodies coasting in straight lines give.
+  `results/2d/lyapunov_survey.json`), which is what bodies coasting in straight lines give.
   Inspecting configs 81 and 82 directly, which was not saved to a results file, showed bodies
   hundreds to tens of thousands of units apart moving at speeds of several hundred.
 - The escape detector cannot flag that state, because it only flags a body when the other two
@@ -56,7 +57,7 @@ likely cause, but it was not checked here.
 
 ## Statistics
 
-Results: `results/stats.json`.
+Results: `results/2d/stats.json`.
 
 Each config's raw and hashed keystreams were cut to the raw extractor's capacity of 7515 bytes
 and tested next to SHAKE-256 streams of the same length: the NIST SP 800-22 monobit and runs
@@ -78,7 +79,7 @@ show.
 - Both come from the broken runs. The only two raw streams that fail at 120 bits on their own are
   configs 81 and 82, the two worst (p of 3e-92 and 5e-66), and with the 9 broken configs left out
   the pooled raw tests at the default 40 fraction bits give p = 0.08 at 120 bits and 0.28 on
-  monobit (`results/precision.json`, 40 bits, `healthy`). Bodies coasting in straight lines would
+  monobit (`results/2d/precision.json`, 40 bits, `healthy`). Bodies coasting in straight lines would
   explain it: each value then changes by nearly the same amount every sample, so its low bits
   repeat a pattern.
 
@@ -87,7 +88,7 @@ output looks random except where the run has stopped being a three-body run.
 
 ## Sensitivity: the seed expansion against the dynamics
 
-Results: `results/seed_flips.json`, `results/nudges.json`, `results/avalanche.md`.
+Results: `results/2d/seed_flips.json`, `results/2d/nudges.json`, `results/2d/avalanche.md`.
 
 A one bit change to the seed and a tiny change to the initial conditions both scramble the
 keystream, but for different reasons, and only the second has anything to do with chaos.
@@ -108,7 +109,7 @@ keystream, but for different reasons, and only the second has anything to do wit
   value crossing a grid line, which can happen long before the separation reaches the grid step.
 - One exception: in one config a 1 ulp nudge left the entire window identical. There body 1
   starts at x = 0.0101, where one ulp is 1.7e-18 against a median of 5.6e-17 across the configs
-  (`ulp_sizes` in `results/nudges.json`). The difference is rounded away in the integration's
+  (`ulp_sizes` in `results/2d/nudges.json`). The difference is rounded away in the integration's
   first steps before the dynamics can grow it, so two different initial conditions give the same
   keystream.
 - After the outputs part, the raw streams can stay partly alike: the lowest share of differing
@@ -123,7 +124,7 @@ reproducibility problem below.
 
 ## How chaotic the accepted configs are
 
-Results: `results/lyapunov_survey.json`. This uses `lyapunov_estimate`, which until this
+Results: `results/2d/lyapunov_survey.json`. This uses `lyapunov_estimate`, which until this
 evaluation timed its first interval from t = 0 when given a warm-up; that was fixed first.
 
 Over each config's window (t = 10 to 60), a shadow run 1e-7 away grows by a total log stretch that
@@ -141,7 +142,7 @@ can't tell which is which, or tell either from a broken run.
 
 ## Reproducibility
 
-Results: `results/repro.json`.
+Results: `results/2d/repro.json`.
 
 - The same config gives a bit-identical keystream across 300 repeated runs in one process, 100 runs
   in fresh interpreters, and under REBOUND 5.2.1 in a throwaway environment, which also derived the
@@ -160,7 +161,7 @@ in the format can detect it.
 
 ## Finite precision
 
-Results: `results/precision.json`, `results/nudges.json`.
+Results: `results/2d/precision.json`, `results/2d/nudges.json`.
 
 The raw extractor keeps the low 8 bits of each value on a grid of 2^-fraction_bits. Rerunning the
 statistics across 8 to 56 fraction bits, on the healthy configs:
@@ -183,7 +184,7 @@ from bits that come from rounding. Looking random is not evidence of chaos here.
 
 ## Cost and rejection
 
-Results: `results/benchmark.json`, `results/rejections.json`, `results/stall.json`.
+Results: `results/2d/benchmark.json`, `results/2d/rejections.json`, `results/2d/stall.json`.
 
 300 seeds, SHAKE-256 of `derivation 0`, `derivation 1` and so on, with the zero nonce and the
 default params, each derived with as many attempts as it needed, in its own process that would
