@@ -1,0 +1,68 @@
+{
+  "note": "Each change is compared with the default run of the same config on the sample times both share. The keystream only decrypts if it matches byte for byte, so anything short of the whole window breaks old ciphertexts.",
+  "environment": {
+    "python": "3.14.10",
+    "numpy": "2.5.4",
+    "rebound": "5.2.2",
+    "platform": "Darwin arm64"
+  },
+  "other_environment": null,
+  "configs": 100,
+  "max_attempts": 4,
+  "repeats": 3,
+  "summary": {
+    "repeated in process": {
+      "configs": 300,
+      "identical": 300,
+      "median_raw_matching_prefix": 10521.0,
+      "median_hashed_matching_prefix": 16032.0,
+      "median_identical_samples": 1.0,
+      "median_parting_time": null
+    },
+    "ias15 epsilon 1e-8": {
+      "configs": 100,
+      "identical": 0,
+      "median_raw_matching_prefix": 1.0,
+      "median_hashed_matching_prefix": 0.0,
+      "median_identical_samples": 0.0,
+      "median_parting_time": 10.0
+    },
+    "ias15 epsilon 1e-10": {
+      "configs": 100,
+      "identical": 0,
+      "median_raw_matching_prefix": 3.0,
+      "median_hashed_matching_prefix": 0.0,
+      "median_identical_samples": 0.0,
+      "median_parting_time": 10.0
+    },
+    "stops every 0.05": {
+      "configs": 100,
+      "identical": 0,
+      "median_raw_matching_prefix": 137.0,
+      "median_hashed_matching_prefix": 192.0,
+      "median_identical_samples": 0.08582834331337325,
+      "median_parting_time": 10.6
+    },
+    "stops every 0.2": {
+      "configs": 100,
+      "identical": 0,
+      "median_raw_matching_prefix": 114.5,
+      "median_hashed_matching_prefix": 160.0,
+      "median_identical_samples": 0.10159362549800796,
+      "median_parting_time": 11.0
+    },
+    "fresh interpreter": {
+      "configs": 100,
+      "identical": 100,
+      "median_raw_matching_prefix": 10521.0,
+      "median_hashed_matching_prefix": 16032.0,
+      "median_identical_samples": 1.0,
+      "median_parting_time": null,
+      "derivations": {
+        "same_bodies": 100,
+        "other_bodies": 0,
+        "missing": 0
+      }
+    }
+  }
+}
