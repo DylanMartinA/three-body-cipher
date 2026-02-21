@@ -250,56 +250,81 @@ def test_plot_byte_histograms_counts_every_byte_value() -> None:
     assert figure_png(figure).startswith(b'\x89PNG')
 
 
-def test_plot_p_value_histograms_bins_each_source_in_tenths() -> None:
-    p_values = {'first': [0.05, 0.15, 0.95, 0.99], 'second': [0.5] * 20}
+def test_plot_p_value_histograms_bins_each_source_in_tenths_with_a_row_per_run() -> None:
+    p_values = {
+        'first run': {'raw': [0.05, 0.15, 0.95, 0.99], 'hashed': [0.5] * 20},
+        'second run': {'raw': [0.25] * 10, 'hashed': [0.75, 0.85]},
+    }
     figure = plot_p_value_histograms(p_values)
-    assert [axes.get_title() for axes in figure.axes] == ['first', 'second']
-    for axes, values in zip(figure.axes, p_values.values(), strict=True):
+    panels = [
+        (f'{source}, {run}', values)
+        for run, by_source in p_values.items()
+        for source, values in by_source.items()
+    ]
+    assert [axes.get_title() for axes in figure.axes] == [title for title, _ in panels]
+    for axes, (_, values) in zip(figure.axes, panels, strict=True):
         heights = [bar.get_height() for bar in axes.patches if isinstance(bar, Rectangle)]
         np.testing.assert_array_equal(heights, np.histogram(values, bins=10, range=(0, 1))[0])
         (even,) = axes.get_lines()
         np.testing.assert_array_equal(even.get_ydata(), [len(values) / 10] * 2)
+    colors = [axes.patches[0].get_facecolor() for axes in figure.axes]
+    assert colors[0] == colors[1] != colors[2] == colors[3]
     assert figure_png(figure).startswith(b'\x89PNG')
 
 
-def test_plot_p_value_against_drift_puts_both_on_log_scales() -> None:
-    drifts = [1e-12, 1e-3, 2e5]
-    p_values = [0.4, 0.02, 1e-80]
+def test_plot_p_value_against_drift_overlays_the_runs_on_log_scales() -> None:
+    drifts = {'2D': [1e-12, 1e-3, 2e5], '3D': [1e-14, 1e-11]}
+    p_values = {'2D': [0.4, 0.02, 1e-80], '3D': [0.5, 0.3]}
     figure = plot_p_value_against_drift(drifts, p_values, 1e-2)
     (axes,) = figure.axes
-    (points,) = axes.collections
-    np.testing.assert_array_equal(points.get_offsets(), np.column_stack([drifts, p_values]))
+    for points, label in zip(axes.collections, drifts, strict=True):
+        expected = np.column_stack([drifts[label], p_values[label]])
+        np.testing.assert_array_equal(points.get_offsets(), expected)
     (threshold,) = axes.get_lines()
     np.testing.assert_array_equal(threshold.get_xdata(), [1e-2, 1e-2])
     assert (axes.get_xscale(), axes.get_yscale()) == ('log', 'log')
+    (legend,) = figure.legends
+    assert [text.get_text() for text in legend.get_texts()] == ['2D', '3D']
     assert figure_png(figure).startswith(b'\x89PNG')
 
 
-def test_plot_log_stretch_sorts_the_configs_and_splits_the_broken_ones() -> None:
-    stretches = [30.0, 0.0, 12.0, 2500.0]
-    broken = [False, True, False, True]
+def test_plot_log_stretch_sorts_each_run_and_marks_its_broken_configs() -> None:
+    stretches = {'2D': [30.0, 0.0, 12.0, 2500.0], '3D': [8.0, 1.0]}
+    broken = {'2D': [False, True, False, True], '3D': [False, False]}
     figure = plot_log_stretch(stretches, broken, {'regular': 5.0, 'chaotic': 20.0})
     (axes,) = figure.axes
-    kept, failed = axes.collections
+    kept, failed, other_run = axes.collections
     np.testing.assert_array_equal(kept.get_offsets(), [[1, 12.0], [2, 30.0]])
     np.testing.assert_array_equal(failed.get_offsets(), [[0, 0.0], [3, 2500.0]])
+    np.testing.assert_array_equal(other_run.get_offsets(), [[0, 1.0], [1, 8.0]])
     assert [np.asarray(line.get_ydata())[0] for line in axes.get_lines()] == [5.0, 20.0]
     (legend,) = figure.legends
-    assert [text.get_text() for text in legend.get_texts()] == ['energy kept', 'energy broken']
+    assert [text.get_text() for text in legend.get_texts()] == ['2D', '2D, energy broken', '3D']
     assert figure_png(figure).startswith(b'\x89PNG')
 
 
-def test_plot_parting_times_draws_a_sorted_column_and_median_per_nudge() -> None:
-    times = {'1 ulp': [3.0, 1.0, 2.0], '1e-12': [0.0, 0.0, 0.0]}
+def test_plot_parting_times_gives_each_nudge_a_sorted_column_and_median_per_run() -> None:
+    times = {
+        '2D': {'1 ulp': [3.0, 1.0, 2.0], '1e-12': [0.0, 0.0, 0.0]},
+        '3D': {'1 ulp': [5.0, 4.0], '1e-12': [0.1, 0.0]},
+    }
     figure = plot_parting_times(times)
     (axes,) = figure.axes
-    for position, (column, values) in enumerate(zip(axes.collections, times.values(), strict=True)):
-        offsets = np.asarray(column.get_offsets())
-        np.testing.assert_array_equal(offsets[:, 1], sorted(values))
-        np.testing.assert_allclose(offsets[:, 0], position + np.linspace(-0.3, 0.3, len(values)))
-    medians = [np.asarray(line.get_ydata())[0] for line in axes.get_lines()]
-    assert medians == [2.0, 0.0]
+    for points, by_nudge in zip(axes.collections, times.values(), strict=True):
+        expected = np.concatenate([sorted(values) for values in by_nudge.values()])
+        np.testing.assert_array_equal(np.asarray(points.get_offsets())[:, 1], expected)
+    medians = [
+        (
+            float(np.mean(np.asarray(line.get_xdata(), dtype=np.float64))),
+            np.asarray(line.get_ydata())[0],
+        )
+        for line in axes.get_lines()
+    ]
+    # the first run's columns sit left of each tick and the second's right of it
+    np.testing.assert_allclose(medians, [(-0.2, 2.0), (0.8, 0.0), (0.2, 4.5), (1.2, 0.05)])
     assert [label.get_text() for label in axes.get_xticklabels()] == ['1 ulp', '1e-12']
+    (legend,) = figure.legends
+    assert [text.get_text() for text in legend.get_texts()] == ['2D', '3D']
     assert figure_png(figure).startswith(b'\x89PNG')
 
 
@@ -315,12 +340,19 @@ def test_plot_failing_tests_draws_one_line_per_group() -> None:
     assert figure_png(figure).startswith(b'\x89PNG')
 
 
-def test_plot_throughput_draws_one_bar_per_source_on_a_log_scale() -> None:
-    rates = {'slow': 3e4, 'fast': 2e9}
+def test_plot_throughput_draws_a_bar_per_source_and_run_on_a_log_scale() -> None:
+    rates = {'2D': {'slow': 3e4, 'fast': 2e9}, '3D': {'slow': 1e5, 'fast': 1e9}}
     figure = plot_throughput(rates)
     (axes,) = figure.axes
     widths = [bar.get_width() for bar in axes.patches if isinstance(bar, Rectangle)]
-    assert widths == [3e4, 2e9]
+    assert widths == [3e4, 2e9, 1e5, 1e9]
     assert [label.get_text() for label in axes.get_yticklabels()] == ['slow', 'fast']
     assert axes.get_xscale() == 'log'
+    (legend,) = figure.legends
+    assert [text.get_text() for text in legend.get_texts()] == ['2D', '3D']
     assert figure_png(figure).startswith(b'\x89PNG')
+
+
+def test_plot_throughput_of_a_single_run_has_no_legend() -> None:
+    figure = plot_throughput({'3D': {'slow': 3e4, 'fast': 2e9}})
+    assert figure.legends == []

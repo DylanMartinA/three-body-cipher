@@ -67,7 +67,7 @@ def figures() -> dict[str, Figure]:
         'broken_energy': plot_energy_error(
             run(drifting_orbit(), sampling_window(DEFAULT_KEYSTREAM))
         ),
-        'throughput': plot_throughput(throughput_rates(benchmark)),
+        'throughput': plot_throughput({'2D': throughput_rates(benchmark)}),
     }
 
 
