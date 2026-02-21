@@ -9,6 +9,8 @@ from numpy.typing import NDArray
 
 from threebody.analysis import (
     EVALUATION_NONCE,
+    EXTRACTOR_CONFIGS,
+    STAT_LAGS,
     autocorrelation,
     bit_difference,
     byte_chi_square,
@@ -30,9 +32,15 @@ from threebody.analysis import (
 )
 from threebody.cipher import encrypt
 from threebody.config_files import DEFAULT_PARAMS
-from threebody.keystream import DEFAULT_KEYSTREAM, capacity, keystream, sampling_window
+from threebody.keystream import (
+    DEFAULT_KEYSTREAM,
+    capacity,
+    keystream,
+    keystream_from_run,
+    sampling_window,
+)
 from threebody.seeding import DEFAULT_SEEDING, derive_bodies
-from threebody.simulation import Body, run
+from threebody.simulation import Body, Trajectory, run
 
 
 def test_byte_histogram_counts_every_value() -> None:
@@ -174,6 +182,24 @@ def test_battery_matches_the_tests_run_one_by_one() -> None:
     assert battery['monobit'] == monobit(bits)
     assert battery['runs'] == runs(bits)
     assert battery['autocorrelation 3'] == autocorrelation(bits, 3)
+
+
+@pytest.mark.parametrize(
+    ('extractor', 'lag'), list(zip(EXTRACTOR_CONFIGS, STAT_LAGS[-2:], strict=True))
+)
+def test_repeated_samples_repeat_the_keystream_at_the_sample_lag(extractor: str, lag: int) -> None:
+    samples = 6
+    positions = [[0.1, 0.2, 0.3], [0.5, -0.4, 0.7], [-0.6, 0.25, -0.15]]
+    velocities = [[0.05, -0.1, 0.02], [-0.3, 0.15, 0.4], [0.2, 0.35, -0.25]]
+    still = Trajectory(
+        times=np.arange(samples, dtype=np.float64),
+        positions=np.tile(positions, (samples, 1, 1)),
+        velocities=np.tile(velocities, (samples, 1, 1)),
+        energies=np.zeros(samples),
+    )
+    bits = stream_bits(keystream_from_run(still, EXTRACTOR_CONFIGS[extractor]))
+    assert np.array_equal(bits[lag:], bits[:-lag])
+    assert not np.array_equal(bits[lag - 8 :], bits[: -(lag - 8)])
 
 
 def test_shake_reference_passes_every_test() -> None:

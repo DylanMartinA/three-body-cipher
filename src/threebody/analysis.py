@@ -12,7 +12,13 @@ import rebound
 from numpy.typing import NDArray
 from scipy.stats import chi2
 
-from threebody.keystream import DEFAULT_KEYSTREAM, Extractor, KeystreamConfig, keystream_from_run
+from threebody.keystream import (
+    DEFAULT_KEYSTREAM,
+    Extractor,
+    KeystreamConfig,
+    bits_per_sample,
+    keystream_from_run,
+)
 from threebody.seeding import DEFAULT_SEEDING, NONCE_SIZE, SEED_SIZE, derive_bodies
 from threebody.simulation import Body, Trajectory
 
@@ -23,6 +29,8 @@ EXTRACTOR_CONFIGS = {
     'raw': replace(DEFAULT_KEYSTREAM, extractor='raw'),
     'hashed': replace(DEFAULT_KEYSTREAM, extractor='hashed'),
 }
+# 1 to 16 bits apart, then one raw sample and one hashed block apart
+STAT_LAGS = [*range(1, 17), *(bits_per_sample(config) for config in EXTRACTOR_CONFIGS.values())]
 
 
 @dataclass(frozen=True)

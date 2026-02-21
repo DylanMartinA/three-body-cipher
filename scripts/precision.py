@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from threebody.analysis import (
+    STAT_LAGS,
     environment,
     quick_configs,
     results_json,
@@ -21,16 +22,14 @@ NOTE = (
 CONFIGS = 100
 MAX_ATTEMPTS = 4
 FRACTION_BITS = [8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56]
-# the same lags as the stats report
-LAGS = [*range(1, 17), 120, 256]
 # as in the lyapunov survey, above this the run no longer follows the three-body motion
 BROKEN_DRIFT = 1e-2
 
 
 def group_report(streams: list[bytes]) -> dict[str, Any]:
-    batteries = [stat_battery(stream, LAGS) for stream in streams]
+    batteries = [stat_battery(stream, STAT_LAGS) for stream in streams]
     # pooling can see a bias too small for one stream, but opposite biases can cancel in it
-    pooled = stat_battery(b''.join(streams), LAGS)
+    pooled = stat_battery(b''.join(streams), STAT_LAGS)
     return {
         name: {
             **asdict(summarize([battery[name].p_value for battery in batteries])),
@@ -70,7 +69,7 @@ def main() -> None:
         'environment': environment(),
         'configs': CONFIGS,
         'max_attempts': MAX_ATTEMPTS,
-        'lags': LAGS,
+        'lags': STAT_LAGS,
         'broken_drift': BROKEN_DRIFT,
         'broken_configs': broken,
         'fraction_bits': by_bits,

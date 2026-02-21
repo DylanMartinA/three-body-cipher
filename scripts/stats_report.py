@@ -6,6 +6,7 @@ from typing import Any
 
 from threebody.analysis import (
     ALPHA,
+    STAT_LAGS,
     environment,
     quick_configs,
     results_json,
@@ -20,8 +21,6 @@ RESULTS = Path(__file__).resolve().parent.parent / 'results'
 NOTE = 'The statistical tests are diagnostics. Passing them is not evidence of security.'
 SEEDS = 100
 MAX_ATTEMPTS = 4
-# 1 to 16 bits apart, then one raw sample (15 values of 8 bits) and one hashed block apart
-LAGS = [*range(1, 17), 120, 256]
 RAW = replace(DEFAULT_KEYSTREAM, extractor='raw')
 HASHED = replace(DEFAULT_KEYSTREAM, extractor='hashed')
 # every stream is cut to the raw extractor's capacity, so each test sees the same number of bits
@@ -42,9 +41,9 @@ def collect_streams() -> tuple[dict[str, list[bytes]], list[float]]:
 
 
 def source_report(streams: list[bytes]) -> dict[str, dict[str, Any]]:
-    batteries = [stat_battery(stream, LAGS) for stream in streams]
+    batteries = [stat_battery(stream, STAT_LAGS) for stream in streams]
     # all the streams end to end, which can see a bias too small for any one stream to show
-    pooled = stat_battery(b''.join(streams), LAGS)
+    pooled = stat_battery(b''.join(streams), STAT_LAGS)
     tests = {}
     for name in batteries[0]:
         p_values = [battery[name].p_value for battery in batteries]
@@ -66,7 +65,7 @@ def main() -> None:
         'max_attempts': MAX_ATTEMPTS,
         'stream_bytes': STREAM_BYTES,
         'alpha': ALPHA,
-        'lags': LAGS,
+        'lags': STAT_LAGS,
         # per config, in the same order as the p-values: the largest relative energy error
         'energy_drift': [float(f'{drift:.3g}') for drift in drifts],
         'sources': sources,

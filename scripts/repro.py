@@ -21,8 +21,9 @@ from threebody.analysis import (
 from threebody.keystream import DEFAULT_KEYSTREAM, sampling_window
 from threebody.simulation import Body, RunConfig, Trajectory, run, sample_times
 
-# to compare with another rebound release, dump from a throwaway environment first:
-#   PYTHONPATH=src uv run --isolated --no-project --python 3.14 --with rebound==5.2.1 \
+# to compare with another rebound release, dump from a throwaway environment first; 5.2.1 can't
+# set the heartbeat the stall guard uses (_hb is missing from its __slots__), so 5.2.2 or later
+#   PYTHONPATH=src uv run --isolated --no-project --python 3.14 --with rebound==<version> \
 #       --with numpy==2.5.4 --with scipy==1.18.1 python scripts/repro.py --dump other.json
 #   uv run python scripts/repro.py --other other.json
 RESULTS = Path(__file__).resolve().parent.parent / 'results'
