@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import math
 import queue
 import statistics
 import subprocess
@@ -11,7 +12,7 @@ import timeit
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
-from typing import IO, Any
+from typing import IO, Any, get_args
 
 import numpy as np
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
@@ -29,26 +30,29 @@ from threebody.keystream import DEFAULT_KEYSTREAM, capacity, keystream, sampling
 from threebody.seeding import (
     DEFAULT_SEEDING,
     SEED_SIZE,
+    Rejection,
     candidate_bodies,
     energy_drift,
     internal_energy,
     rejection,
     to_center_of_mass_frame,
 )
-from threebody.simulation import Body, build_simulation, run, sample_times
+from threebody.simulation import MIN_STEP, Body, build_simulation, run, sample_times
 
 RESULTS = Path(__file__).resolve().parent.parent / 'results'
 SEEDS = 300
 # each seed derives in its own process, which is stopped if a phase goes this long without
 # finishing; the one stall found while trying this out never got past t = 0.4602
 PHASE_TIMEOUT = 300.0
-# escape rejections carry on to here, five times the end of the window
+# escape and leaving rejections carry on to here, five times the end of the window
 CONTINUE_UNTIL = 300.0
 CHUNK = 10.0
 # unbound from the binary and this far away, a body is not coming back
 FAR = 50.0
 # as in the lyapunov survey, above this the run no longer follows the three-body motion
 BROKEN_DRIFT = 1e-2
+# derivations listed with their step counts, slowest first
+SLOWEST = 10
 
 
 def seed_for(index: int) -> bytes:
@@ -101,6 +105,29 @@ def continuation(bodies: list[Body]) -> tuple[str, float]:
     return outer_body(masses, phase_space_state(sim))[0], sim.t
 
 
+def step_profile(bodies: list[Body]) -> tuple[int, float]:
+    # the window check's run again, keeping the smallest step ias15 proposed wherever the stall
+    # guard looks, to see how close a candidate came to the guard
+    sim = build_simulation(bodies)
+    smallest = math.inf
+
+    def watch(pointer: Any) -> None:
+        nonlocal smallest
+        state = pointer.contents
+        if state.t == target:
+            return
+        smallest = min(smallest, state.dt)
+        if state.dt < MIN_STEP:
+            sim.stop()
+
+    sim.heartbeat = watch
+    for target in sample_times(sampling_window(DEFAULT_KEYSTREAM)):
+        sim.integrate(target, exact_finish_time=1)
+        if sim.t != target:
+            break
+    return sim.steps_done, smallest
+
+
 def worker(index: int) -> None:
     seed = seed_for(index)
     for counter in range(DEFAULT_SEEDING.max_attempts):
@@ -110,10 +137,18 @@ def worker(index: int) -> None:
             candidate_bodies(seed, EVALUATION_NONCE, DEFAULT_SEEDING, counter)
         )
         reason = rejection(bodies, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
-        emit({'counter': counter, 'reason': reason, 'seconds': time.perf_counter() - start})
+        check: dict[str, Any] = {
+            'counter': counter,
+            'reason': reason,
+            'seconds': time.perf_counter() - start,
+        }
+        # untimed, so the profile leaves the derivation's time alone
+        if reason != 'unbound':
+            check['steps'], check['smallest_step'] = step_profile(bodies)
+        emit(check)
         if reason is None:
             break
-        if reason != 'unbound':
+        if reason in ('escape', 'leaving'):
             emit({'continuing': counter})
             outcome, until = continuation(bodies)
             emit({'counter': counter, 'continued': outcome, 'until': until})
@@ -188,7 +223,8 @@ def summarize_surveys(surveys: list[list[dict[str, Any]]]) -> tuple[dict[str, An
     generate_seconds: dict[str, list[float]] = {extractor: [] for extractor in EXTRACTOR_CONFIGS}
     drifts = []
     stalls: Counter[str] = Counter()
-    for records in surveys:
+    derivations = []
+    for index, records in enumerate(surveys):
         checks = [record for record in records if 'reason' in record]
         for record in checks:
             reasons[record['reason'] or 'accepted'] += 1
@@ -201,15 +237,30 @@ def summarize_surveys(surveys: list[list[dict[str, Any]]]) -> tuple[dict[str, An
         final = records[-1]
         attempts.append(len(checks))
         derive_seconds.append(sum(record['seconds'] for record in checks))
+        profiled = [record for record in checks if 'steps' in record]
+        derivations.append(
+            {
+                'derivation': index,
+                'seconds': round(derive_seconds[-1], 4),
+                'attempts': len(checks),
+                'steps': sum(record['steps'] for record in profiled),
+                'most_steps': max(record['steps'] for record in profiled),
+                'smallest_step': min(record['smallest_step'] for record in profiled),
+            }
+        )
         for extractor, seconds in final['generate_seconds'].items():
             generate_seconds[extractor].append(seconds)
         drifts.append(final['energy_drift'])
     checked = sum(reasons.values())
+    window_checks = [record for records in surveys for record in records if 'steps' in record]
+    decades = Counter(math.floor(math.log10(record['smallest_step'])) for record in window_checks)
     rejections = {
         'note': (
-            'Each seed derives with the zero nonce and the default params. Escape rejections are '
-            f'carried on to t = {CONTINUE_UNTIL:g}; a body counts as gone once it is unbound from '
-            f'the closest pair and more than {FAR:g} away, or unbound at the end.'
+            'Each seed derives with the zero nonce and the default params. Escape and leaving '
+            f'rejections are carried on to t = {CONTINUE_UNTIL:g}; a body counts as gone once it '
+            f'is unbound from the closest pair and more than {FAR:g} away, or unbound at the end. '
+            "Each candidate's window check runs again, untimed, to count IAS15's steps and keep "
+            'the smallest step it proposed where the stall guard looks.'
         ),
         'environment': environment(),
         'seeds': len(surveys),
@@ -217,13 +268,23 @@ def summarize_surveys(surveys: list[list[dict[str, Any]]]) -> tuple[dict[str, An
         'stalled': dict(stalls),
         'phase_timeout_seconds': PHASE_TIMEOUT,
         'candidates': checked,
-        'reasons': dict(reasons),
+        'reasons': {reason: reasons[reason] for reason in (*get_args(Rejection), 'accepted')},
         'rejected_share': 1 - reasons['accepted'] / checked,
         'mean_attempts': statistics.fmean(attempts),
         'escape_rejections_continued': dict(continued),
         'accepted_energy_drift_over_1e-6': sum(drift > 1e-6 for drift in drifts),
         'accepted_energy_drift_over_1e-2': sum(drift > BROKEN_DRIFT for drift in drifts),
         'derive_seconds': spread(derive_seconds),
+        'min_step': MIN_STEP,
+        'window_check_steps': spread([record['steps'] for record in window_checks]),
+        # each candidate under the decade its smallest proposed step falls in
+        'candidates_by_smallest_step': {
+            f'{10.0**decade:g} to {10.0 ** (decade + 1):g}': decades[decade]
+            for decade in sorted(decades)
+        },
+        'slowest_derivations': sorted(
+            derivations, key=lambda derivation: derivation['seconds'], reverse=True
+        )[:SLOWEST],
         # per derived seed, in seed order with stalled seeds left out
         'attempts_each': attempts,
         'derive_seconds_each': [round(seconds, 4) for seconds in derive_seconds],
