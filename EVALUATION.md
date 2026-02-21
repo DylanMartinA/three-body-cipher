@@ -6,13 +6,19 @@ supplied by SHA-256 and SHAKE-256 or matched by them at a small fraction of the 
 dynamics add failure modes of their own: runs that silently stop following the physics, keystreams
 that change with the integrator's tolerance or sample grid, and derivations that can stall outright.
 
+That answer comes from the first evaluation, on the 2D derivation, which the sections below keep
+as the baseline. The derivation has since moved to 3D and gained drift rejection and a stall guard.
+[The 3D rerun](#the-3d-rerun) at the end measures everything again, says what each change did, and
+comes to the same answer.
+
 The statistical tests below are diagnostics. Passing them is not evidence of security, and failing
 them is only evidence of the specific structure each test looks for.
 
-Unless the text says otherwise, every number here comes from a file in `results/2d/`, written by a
-script in `scripts/` on macOS arm64 with Python 3.14.10, NumPy 2.5.4 and REBOUND 5.2.2. The
-scripts wrote them to `results/` while the derivation was still 2D, and they were moved to
-`results/2d/` as a baseline. `notebooks/evaluation.ipynb` plots the same files.
+Unless the text says otherwise, every number in the 2D sections comes from a file in
+`results/2d/`, written by a script in `scripts/` on macOS arm64 with Python 3.14.10, NumPy 2.5.4
+and REBOUND 5.2.2. The scripts wrote them to `results/` while the derivation was still 2D, and they
+were moved to `results/2d/` as a baseline. The 3D rerun's numbers come from the files the same
+scripts wrote to `results/` afterwards. `notebooks/evaluation.ipynb` plots both side by side.
 
 ## What was measured
 
@@ -272,3 +278,243 @@ These change what every seed derives, so they were measured and left alone:
 
 And one that is untested: whether any of the keystreams match on another machine, operating
 system or NumPy release.
+
+## The 3D rerun
+
+Everything above is the 2D baseline, as it was measured. The derivation then changed in three
+ways, and every script ran again on the new one, on the same machine and versions, writing to
+`results/`. Unless the text says otherwise, every number in this section comes from the file of
+the same name there.
+
+### What changed
+
+- 3D. Each body also draws z from the position range and vz from the velocity range, so a sample
+  holds 21 values instead of 15: a raw sample is 168 bits instead of 120, and the raw keystream
+  holds 10,521 bytes instead of 7,515. The seed expansion's domain moved to v2 with the extra
+  draws, so the same seed labels now derive different orbits. The samples below have the 2D sizes
+  and labels, but they are not the same configs.
+- Drift rejection. A candidate whose relative energy error, against its energy at t = 0, passes
+  1e-3 at any sample is rejected. The threshold is `max_energy_drift` in the public params.
+- The stall guard. A run stops when IAS15 proposes a step under 1e-14, outside the step cut short
+  to land on a sample. The derivation rejects that candidate as a stall, and anywhere else the run
+  raises an error instead of hanging.
+
+The scripts changed only where the 3D state or the new checks needed it. The autocorrelation lag
+for one raw sample now comes from the state size, so it is 168 bits. The rejection survey counts
+every rejection reason, carries on only escape and leaving rejections, and runs each window check
+a second time, untimed, to count IAS15's steps and keep the smallest step it proposed where the
+stall guard looks. `scripts/stall.py` rebuilds its candidate from the bodies recorded in
+`results/2d/stall.json`, since its seed derives something else now. Every script ran at its 2D
+sample size, the longest being the rejection survey at about 8 minutes, so no sample was cut. The
+comparison with REBOUND 5.2.1 is the one measurement that couldn't be repeated, for the reason
+given under reproducibility.
+
+    uv run python scripts/stall.py              # results/stall.json
+
+### What each change did
+
+Each measurement's headline next to its 2D value. The sections after the table give the detail
+and say which change each difference comes from.
+
+| measurement | 2D | 3D |
+| --- | --- | --- |
+| evaluation configs with energy error past 1e-2 | 9 of 100 | none, largest 3.4e-10 |
+| survey configs with energy error past 1e-2 | 10 of 300 | none, none past 1e-6 |
+| raw keystream, pooled autocorrelation one sample apart | p = 3.8e-8 | p = 0.39 |
+| raw keystream, pooled monobit | p = 0.0012 | p = 0.94 |
+| seed flips, mean share of hashed bits differing | 0.49992 | 0.49965 |
+| 1 ulp nudge, median time to part from t = 0 | 0.8 | 1.8 |
+| healthy configs stretching at least as much as the Pythagorean | 67 of 91 | 59 of 100 |
+| healthy configs, median finite-time Lyapunov exponent | 0.60 | 0.44 |
+| windows identical after a tenfold tolerance change | 0 of 200 | 0 of 200 |
+| keystreams identical under REBOUND 5.2.1 | 100 of 100 | can't run there |
+| raw grids passing every test, healthy configs | 20 to 48 bits | 20 to 48, two near misses at 24 |
+| candidates rejected | 88.0% | 68.5% |
+| derivation time, median and slowest | 0.83 s and 28 s | 0.084 s and 1.0 s |
+| hashed keystream counting the derivation, times slower than SHAKE-256 | 58,000 | 7,000 |
+| escape detector false alarms, share of its rejections | 2.8% to 4.4% | 6.0% |
+| known candidates that hang the derivation | 1 | none, that one is rejected in 4 ms |
+
+#### Broken orbits
+
+None of the 100 evaluation configs has a relative energy error past 1e-6, and the largest is 3.4e-10
+(`energy_drift` in `results/stats.json`). None of the 300 survey configs passes 1e-6 either
+(`results/rejections.json`). Neither new check took anything out to get there: of the survey's 952
+candidates, none was rejected for drift or a stall. So in these samples the difference comes from
+3D itself, whose candidates that pass the escape checks also keep their energy. The checks still
+catch the 2D failures they were built for: from their recorded bodies, config 83 of the 2D
+evaluation is rejected for drift and config 82 as a stall (`tests/test_seeding.py`), and the 2D
+derivation accepted both.
+
+#### Statistics
+
+Results: `results/stats.json`.
+
+The streams are 10,521 bytes, the 3D raw capacity, and the lag one raw sample apart is 168 bits.
+
+- Per stream, every source passes at about 99%. The only test and source pair short of 97 is
+  SHAKE-256's autocorrelation at lag 6, with 96 of 100, against about 1.2 such misses expected
+  across the 63 pairs. No p-value distribution failed NIST's evenness check.
+- Pooled, all three sources pass every test, with lowest p-values of 0.029 for raw
+  (autocorrelation at lag 7), 0.018 for hashed and 0.042 for SHAKE-256.
+- The 2D raw failures one sample apart and on monobit came from the broken runs, and with none
+  left they are gone: p = 0.39 at 168 bits and 0.94 on monobit. Two raw streams fail at 168 bits
+  on their own, at p of 0.0047 and 0.0097, about what 100 streams give by chance.
+
+Change: 3D, through the broken runs being gone. The hashed and SHAKE-256 results are as they were.
+
+#### Sensitivity
+
+Results: `results/seed_flips.json`, `results/nudges.json`, `results/avalanche.md`.
+
+- Seed flips are unchanged in substance. On average 0.49974 of raw bits and 0.49965 of hashed bits
+  differ, with spreads of 0.0016 and 0.0016 against 0.0017 and 0.0014 for independent random
+  streams, no pair shares more than one leading byte, and the flipped seeds derive configs at
+  least 1.32 apart across the 21 values. This is still SHAKE-256.
+- Nudges part the outputs more slowly. Sampled from t = 0, the median time to part is 1.8 time
+  units for 1 ulp (2D 0.8), 1.5 for 1e-15 (0.65), 0.8 for 1e-14 (0.5) and 0.2 for 1e-13 (0.1),
+  with maxima of 8.8, 5.8, 3.4 and 1.2 against 3.0, 2.9, 1.8 and 0.6. From 1e-12 up they still
+  part at the first sample.
+- Inside the window the median nudge still changes the hashed output from its first byte at every
+  size, but no longer every config does: at 1e-15 one config kept its first 1,120 hashed bytes, 35
+  samples, and at 1e-14 one kept 96. In 2D no config kept more than one hashed byte from 1e-15 up.
+- A 1 ulp nudge left the whole window unchanged in 3 configs (2D: 1), where one ulp of x was
+  3.5e-18, 8.7e-19 and 1.1e-19 against a median of 5.6e-17 (`ulp_sizes`). Those three never part
+  from t = 0 either.
+- After the outputs part, the raw streams stay more alike: the lowest share of differing raw bits
+  at 1e-15 is 0.021 (2D 0.37), and of hashed bits 0.32 (2D 0.48).
+
+Change: 3D. Config by config, the time to part doesn't track the log stretch over the window: the
+rank correlations at 1 ulp, 1e-15 and 1e-14 are between -0.17 and -0.07, computed from
+`nudges.json` and `lyapunov_survey.json`. So the lower stretch below doesn't explain the later
+parting, and what does wasn't pinned down.
+
+#### How chaotic the accepted configs are
+
+Results: `results/lyapunov_survey.json`.
+
+The presets give the same references as in 2D, 5.2 and 19.9, since they stay planar. Of the 100
+3D configs, all of which kept their energy, 59 stretch at least as much as the Pythagorean
+problem, 35 fall between the presets and 6 stretch no more than the figure eight (0.9 to 2.0),
+against 67, 22 and 2 of the 91 healthy 2D configs. The median finite-time exponent is 0.44,
+against 0.60. So the accepted 3D orbits are less chaotic over the window and more of them are
+regular, and the derivation still can't tell which is which.
+
+Change: 3D.
+
+#### Reproducibility
+
+Results: `results/repro.json`.
+
+- The same config gives a bit-identical keystream across 300 repeated runs in one process and 100
+  runs in fresh interpreters, which also derived the same 100 configs.
+- A tenfold change in IAS15's tolerance, either way, still leaves no window identical, and the
+  median config parts at the first sample.
+- With extra stops (every 0.05) or fewer (every 0.2), the outputs part at a median of t = 10.6 and
+  11.0 (2D 10.4 and 10.6), and 8.6% and 10.2% of samples come out equal, against about 3%.
+- The comparison with REBOUND 5.2.1 couldn't be repeated. 5.2.1 can't set a heartbeat from Python,
+  because `_hb` is missing from its `Simulation.__slots__`, which 5.2.2 fixed. The stall guard is a
+  heartbeat, so every run fails there with an `AttributeError`. 5.2.2 is the latest release, and
+  the project already requires it. The code now runs on REBOUND 5.2.2 only, and whether a later
+  release gives the same keystream is untested.
+
+Change: the stall guard, for the REBOUND requirement. The small shift with changed stops comes
+with the 3D configs.
+
+#### Finite precision
+
+Results: `results/precision.json`.
+
+No 3D config drifted past 1e-2, so all 100 are healthy and both groups are the same. The pattern
+matches the 2D healthy configs:
+
+- At 8 and 12 bits the raw output fails 18 and 3 tests.
+- At 16 bits it fails the autocorrelation one sample apart, with 88 of 100 streams passing against
+  97 needed, and this time pooled too (p = 8.6e-5, where the 2D healthy configs gave 0.73).
+- From 20 to 48 bits it passes all 21 tests, except at 24 bits, where the autocorrelation at lags
+  11 and 14 each fall one stream short with pooled p of 0.33 and 0.85. That is about what chance
+  gives across 13 grids of 21 tests.
+- From 52 bits it fails nearly everything.
+
+Nothing overflowed int64 at any setting; in 2D the broken runs did from 48 bits. The 2D
+conclusion stands: the tests pass at 20 bits, where every raw bit is worth at least about 1e-6,
+and at the default 40, where the bits are numerical error, so they can't tell the two apart.
+
+Change: 3D, through the broken runs being gone.
+
+#### Cost and rejection
+
+Results: `results/benchmark.json`, `results/rejections.json`, `results/stall.json`.
+
+The same 300 seeds and method as in 2D. SHAKE-256 and ChaCha20 measured the same as in 2D, at
+1.04e9 and 2.05e9 bytes per second, so the timings compare.
+
+| keystream | bytes per second, median over seeds, 2D | 3D |
+| --- | --- | --- |
+| hashed, orbit already derived | 455,000 | 753,000 |
+| hashed, counting the derivation | 18,000 | 148,000 |
+| raw, orbit already derived | 211,000 | 489,000 |
+| raw, counting the derivation | 8,400 | 97,000 |
+| SHAKE-256 | 1.04e9 | 1.04e9 |
+| ChaCha20 | 2.03e9 | 2.05e9 |
+
+- The hashed keystream is about 1,400 times slower than SHAKE-256 once the orbit exists (2D 2,300)
+  and about 7,000 times slower counting the derivation (2D 58,000). The slowest seed gave 15,000
+  bytes per second counting its derivation (2D 455). A derivation still yields at most 16,032
+  hashed bytes, and now 10,521 raw.
+- A derivation took 0.084 s at the median, 0.45 s at the 90th percentile and from 0.010 s to 1.0 s
+  overall, against 0.83 s, 5.4 s and 0.013 s to 28 s.
+- 652 of 952 candidates were rejected (68.5%): 644 for an escape inside the window and 8 for a
+  body leaving at the last sample. None was unbound, drifted or stalled. A derivation tries 3.2
+  candidates on average, against 8.3.
+- Carried on to t = 300, 613 of the 652 escape and leaving rejections had a body really gone
+  (94.0%) and 39 had every body still bound (6.0%). None broke its energy and none was
+  unresolved, so the detector's false alarms are 6.0% of its rejections, up from between 2.8% and
+  4.4%. Over 300 derivations they cost 39 extra candidates.
+- No candidate proposed a step under 1e-11, three decades above the stall guard's 1e-14
+  (`candidates_by_smallest_step`), so nothing crawled along just above it. The ten slowest
+  derivations, 0.72 s to 1.0 s, took 221,000 to 353,000 steps across their candidates, up to
+  345,000 in one window check, with smallest steps between 2.9e-9 and 1.2e-5
+  (`slowest_derivations`). Their time goes on many ordinary steps, not on tiny ones.
+- The candidate that hung the 2D derivation, rebuilt from its recorded bodies, stops at the same
+  times as in 2D under REBOUND's distance limits, and the window check `derive_bodies` makes now
+  rejects it as a stall in 4 ms. In 2D that check ran past a minute (`results/2d/stall.json`).
+
+Change: 3D for the rejection rate, the attempts, the derivation times and the throughput. The stall
+guard for the hang.
+
+#### Keystream reuse
+
+Unchanged. The attack XORs two ciphertexts and never touches the dynamics.
+
+### The brief's question again
+
+The 3D rerun found no measurable benefit either.
+
+- Statistics. The hashed keystream's statistics are still SHA-256's. The raw keystream now passes
+  every test, since no accepted run is broken, but it passes from 20 to 48 fraction bits alike, so
+  passing still doesn't separate bits from the motion from bits from rounding.
+- Sensitivity. Sensitivity to the seed still comes from SHAKE-256. Nudges still part the outputs
+  within a few time units, somewhat later than in 2D, and an attacker still never chooses nearby
+  initial conditions.
+- Chaos. The accepted 3D orbits are less chaotic over the window than the 2D ones, 6 of 100 are
+  regular, and none is broken. The derivation still can't tell regular from chaotic.
+- Reproducibility. Repeats still match bit for bit on one machine, and nothing survives a change
+  of tolerance or sample grid. The stall guard adds a dependency: REBOUND 5.2.1 can't run it.
+- Cost. Faster than in 2D, and still about 1,400 times slower than SHAKE-256 with the orbit
+  derived and 7,000 times slower counting the derivation, capped at 16,032 bytes.
+- Failure modes. The two the 2D derivation had are absent from these samples: no accepted orbit
+  is broken, and no derivation hangs. Neither check had to reject anything among the 952 survey
+  candidates, and both catch the 2D failures from their recorded bodies.
+
+The changes moved the costs, not the answer. Everything the dynamics provide is still matched by
+SHAKE-256 at a small fraction of the cost, and the keystream is still tied to one exact
+integration.
+
+### Still open
+
+- The escape detector's false alarms, now 6.0% of its rejections.
+- The stall guard's gap: a run whose steps stay just above 1e-14 would crawl instead of stopping.
+  No surveyed candidate proposed a step under 1e-11.
+- Whether any keystream matches on another machine, operating system, NumPy release or later
+  REBOUND release. REBOUND 5.2.1 can't run the code at all.

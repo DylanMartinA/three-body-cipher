@@ -27,7 +27,7 @@ from threebody.simulation import RunConfig, run
 
 ROOT = Path(__file__).resolve().parent.parent
 IMAGES = ROOT / 'images'
-RESULTS = ROOT / 'results' / '2d'
+RESULTS = ROOT / 'results'
 DPI = 150
 
 
@@ -67,7 +67,7 @@ def figures() -> dict[str, Figure]:
         'broken_energy': plot_energy_error(
             run(drifting_orbit(), sampling_window(DEFAULT_KEYSTREAM))
         ),
-        'throughput': plot_throughput({'2D': throughput_rates(benchmark)}),
+        'throughput': plot_throughput({'3D': throughput_rates(benchmark)}),
     }
 
 

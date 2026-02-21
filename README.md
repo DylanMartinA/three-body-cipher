@@ -61,8 +61,8 @@ The `threebody` command makes a seed, and encrypts and decrypts files with it.
 overwrite a file that already exists. `encrypt` makes a fresh 16 byte nonce for every message and
 writes it in the clear at the front of the output. `decrypt` reads the nonce back from there and
 writes the decrypted bytes as they are, without checking them, so a wrong seed gives garbage
-rather than an error. Encrypting and decrypting each derive the orbit first, which takes from
-under a second to about a minute depending on the nonce.
+rather than an error. Encrypting and decrypting each derive the orbit first, which takes from about
+0.01 s to 1 s depending on the nonce.
 
 Both commands take `--params` with a JSON file of public params, and use the built-in defaults
 when it is left out. Decrypting needs the same params that encrypted. The defaults, as a params
@@ -148,16 +148,18 @@ The hashed keystream's statistics are SHA-256's. The raw keystream passes the te
 is healthy and fails where it isn't, and the tests pass just as well on bits that come from
 rounding as on bits that come from the motion.
 
-About 5% of accepted orbits no longer follow the physics. The derivation checks that a candidate
-is bound and that no body escapes, not that the integration stays accurate. In config 82 of the
-evaluation the energy error jumps past 1e4 partway through the window, and the bodies end up tens
-of thousands of units apart. Its keystream still decrypts, but no longer comes from three-body
-motion.
+About 5% of the orbits the 2D derivation accepted no longer followed the physics, because it
+checked that a candidate was bound and that no body escaped, not that the integration stayed
+accurate. In config 83 of the 2D evaluation the relative energy error jumps to 0.04 between two
+samples at t = 22.7 and stays there. Its keystream still decrypted, but from there on it no
+longer came from three-body motion. The derivation now rejects a candidate like this for drift,
+and in the 3D rerun no accepted orbit came near: the largest energy error across 100 configs was
+3.4e-10.
 
 ![Relative energy error over the keystream window of config 83 from the 2D evaluation, which the drift check now rejects](images/broken_energy.png)
 
-The hashed keystream is about 2,300 times slower than SHAKE-256 once the orbit exists, and about
-58,000 times slower counting the derivation.
+The hashed keystream is about 1,400 times slower than SHAKE-256 once the orbit exists, and about
+7,000 times slower counting the derivation.
 
 ![Keystream bytes per second against SHAKE-256 and ChaCha20, on a log scale](images/throughput.png)
 
@@ -188,11 +190,16 @@ This is an experiment, not a secure cipher. Don't use it to protect anything.
   output depends on them too.
 - Deriving the orbit is slow, and how slow depends on the seed and nonce. Candidates are drawn
   until one stays bound with no body escaping through the window, and checking a bound candidate
-  integrates the whole 60 time units. With the defaults, 2198 of 2498 candidates over 300 seeds
-  were rejected (88%), all for a body escaping or leaving, so a derivation tries about 8 on
-  average. Single derivations took from 0.01 s to 28 s, with a median of 0.8 s, and since encrypt
-  and decrypt each derive, a command can take from under a second to about a minute depending on
-  the nonce. The evaluation also found a candidate whose check never finishes, so a seed and
-  nonce that draw it hang.
+  integrates the whole 60 time units. With the defaults, 652 of 952 candidates over 300 seeds
+  were rejected (68%), all for a body escaping or leaving, so a derivation tries about 3 on
+  average. Single derivations took from 0.01 s to 1.0 s, with a median of 0.08 s, and since
+  encrypt and decrypt each derive, a command can take from a hundredth of a second to about a
+  second depending on the nonce.
+- The stall guard doesn't bound a derivation's time outright. It stops any run in which IAS15
+  wants a step under 1e-14. During derivation that candidate is rejected and the next one drawn,
+  so the candidate the 2D evaluation found hanging is now rejected in milliseconds; anywhere else
+  the run stops with an error. It reads only step sizes, never the clock, so decryption repeats it
+  exactly. Its gap is a run whose steps stay just above 1e-14, which would crawl instead of
+  stopping. The 3D survey found none: no candidate wanted a step under 1e-11.
 - Messages are capped. The checks only cover the sampling window, so the keystream stops there:
-  16032 bytes with the hashed extractor and 7515 with the raw one. Longer messages are refused.
+  16032 bytes with the hashed extractor and 10521 with the raw one. Longer messages are refused.
