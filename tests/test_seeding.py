@@ -15,6 +15,7 @@ from threebody.seeding import (
     SEED_DOMAIN,
     candidate_bodies,
     derive_bodies,
+    derive_with_rejections,
     energy_drift,
     internal_energy,
     is_acceptable,
@@ -313,6 +314,14 @@ def test_rejected_candidates_are_regenerated_with_the_next_counter() -> None:
         assert not is_acceptable(candidate, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
     kept = to_center_of_mass_frame(candidate_bodies(REJECTED_FIRST, NONCE, DEFAULT_SEEDING, 2))
     assert list(accepted(REJECTED_FIRST)) == kept
+
+
+def test_derivation_reports_why_each_candidate_before_it_was_rejected() -> None:
+    bodies, rejections = derive_with_rejections(
+        REJECTED_FIRST, NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM
+    )
+    assert bodies == list(accepted(REJECTED_FIRST))
+    assert rejections == ['escape', 'escape']
 
 
 def test_rejects_a_body_already_leaving_at_the_end_of_the_window() -> None:

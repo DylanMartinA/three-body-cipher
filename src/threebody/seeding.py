@@ -140,11 +140,21 @@ def is_acceptable(bodies: list[Body], seeding: SeedingConfig, keystream: Keystre
     return rejection(bodies, seeding, keystream) is None
 
 
+def derive_with_rejections(
+    seed: bytes, nonce: bytes, seeding: SeedingConfig, keystream: KeystreamConfig
+) -> tuple[list[Body], list[Rejection]]:
+    rejections: list[Rejection] = []
+    for counter in range(seeding.max_attempts):
+        bodies = to_center_of_mass_frame(candidate_bodies(seed, nonce, seeding, counter))
+        reason = rejection(bodies, seeding, keystream)
+        if reason is None:
+            return bodies, rejections
+        rejections.append(reason)
+    raise ValueError(f'no acceptable config in {seeding.max_attempts} attempts')
+
+
 def derive_bodies(
     seed: bytes, nonce: bytes, seeding: SeedingConfig, keystream: KeystreamConfig
 ) -> list[Body]:
-    for counter in range(seeding.max_attempts):
-        bodies = to_center_of_mass_frame(candidate_bodies(seed, nonce, seeding, counter))
-        if is_acceptable(bodies, seeding, keystream):
-            return bodies
-    raise ValueError(f'no acceptable config in {seeding.max_attempts} attempts')
+    bodies, _ = derive_with_rejections(seed, nonce, seeding, keystream)
+    return bodies
