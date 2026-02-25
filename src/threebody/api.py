@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from threebody.chaos import BodyField, perturb, phase_space_separation, run_twins
+from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import Extractor, bits_per_sample, keystream_from_run, sampling_window
 from threebody.presets import DEMO_NONCES, DEMO_SEEDS, PRESETS
@@ -16,6 +17,7 @@ from threebody.seeding import NONCE_SIZE, SEED_SIZE, Rejection, derive_with_reje
 from threebody.simulation import Body, IntegrationStalled, RunConfig, Trajectory, run
 
 KEY_FORMS = 'a key is either demo_seed and demo_nonce, or seed and nonce as hex'
+SEED_FORMS = 'a seed is either demo_seed or seed as hex'
 # long enough for the pythagorean escape at about t = 60, sampled as often as the keystream
 TWIN_RUN = RunConfig(duration=70.0, sample_interval=0.1)
 # a velocity, as in the controls notebook, since nudging the figure eight's positions by 1e-14
@@ -34,15 +36,29 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
 
 
-class Key(Strict):
+class SeedKey(Strict):
     demo_seed: str | None = None
-    demo_nonce: str | None = None
     seed: str | None = None
+
+
+class Key(SeedKey):
+    demo_nonce: str | None = None
     nonce: str | None = None
 
 
 class DeriveRequest(Strict):
     key: Key
+
+
+class EncryptRequest(Strict):
+    key: Key
+    message: str
+
+
+class DecryptRequest(Strict):
+    # the nonce is the start of the ciphertext, so only the seed is needed
+    key: SeedKey
+    ciphertext: str
 
 
 class DemoNonce(BaseModel):
@@ -104,6 +120,18 @@ class TwinRun(BaseModel):
     separation: list[float]
 
 
+class Sealed(BaseModel):
+    # hex of the nonce, then the message xored with the keystream
+    ciphertext: str
+
+
+class Opened(BaseModel):
+    plaintext: str
+    # true when the bytes aren't utf-8, as a wrong seed almost always gives, and plaintext is
+    # their hex
+    hex: bool
+
+
 @app.exception_handler(RequestValidationError)
 def invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
     # pydantic's own report quotes what was sent, which can hold a seed, so only say where and what
@@ -122,11 +150,18 @@ def stalled(request: Request, error: IntegrationStalled) -> JSONResponse:
     return JSONResponse({'detail': str(error)}, status_code=422)
 
 
-def from_hex(text: str, size: int, name: str) -> bytes:
+def from_hex(text: str, name: str) -> bytes:
     # never quotes the text, which may be a seed
-    if not re.fullmatch(f'[0-9a-fA-F]{{{2 * size}}}', text):
-        raise HTTPException(400, f'{name} must be {size} bytes as hex')
+    if not re.fullmatch('(?:[0-9a-fA-F]{2})*', text):
+        raise HTTPException(400, f'{name} must be hex, two digits a byte')
     return bytes.fromhex(text)
+
+
+def fixed_hex(text: str, size: int, name: str) -> bytes:
+    value = from_hex(text, name)
+    if len(value) != size:
+        raise HTTPException(400, f'{name} must be {size} bytes')
+    return value
 
 
 def demo_value(values: dict[str, bytes], name: str, kind: str) -> bytes:
@@ -143,8 +178,16 @@ def key_bytes(key: Key) -> tuple[bytes, bytes]:
             DEMO_NONCES, demo_nonce, 'nonce'
         )
     if seed is not None and nonce is not None and demo_seed is None and demo_nonce is None:
-        return from_hex(seed, SEED_SIZE, 'seed'), from_hex(nonce, NONCE_SIZE, 'nonce')
+        return fixed_hex(seed, SEED_SIZE, 'seed'), fixed_hex(nonce, NONCE_SIZE, 'nonce')
     raise HTTPException(400, KEY_FORMS)
+
+
+def seed_bytes(key: SeedKey) -> bytes:
+    if key.demo_seed is not None and key.seed is None:
+        return demo_value(DEMO_SEEDS, key.demo_seed, 'seed')
+    if key.seed is not None and key.demo_seed is None:
+        return fixed_hex(key.seed, SEED_SIZE, 'seed')
+    raise HTTPException(400, SEED_FORMS)
 
 
 def requested_bodies(request: RunRequest) -> list[Body]:
@@ -218,3 +261,32 @@ def twin_run(request: RunRequest) -> TwinRun:
         nudged=sampled_positions(nudged),
         separation=separation.tolist(),
     )
+
+
+@app.post('/api/encrypt')
+def encrypt_message(request: EncryptRequest) -> Sealed:
+    seed, nonce = key_bytes(request.key)
+    try:
+        plaintext = request.message.encode()
+    except UnicodeEncodeError:
+        # json can carry a lone surrogate, which utf-8 can't
+        raise HTTPException(400, 'message is not valid unicode text') from None
+    try:
+        ciphertext = encrypt(seed, nonce, plaintext, DEFAULT_PARAMS)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return Sealed(ciphertext=ciphertext.hex())
+
+
+@app.post('/api/decrypt')
+def decrypt_message(request: DecryptRequest) -> Opened:
+    seed = seed_bytes(request.key)
+    ciphertext = from_hex(request.ciphertext, 'ciphertext')
+    try:
+        plaintext = decrypt(seed, ciphertext, DEFAULT_PARAMS)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    try:
+        return Opened(plaintext=plaintext.decode(), hex=False)
+    except UnicodeDecodeError:
+        return Opened(plaintext=plaintext.hex(), hex=True)
