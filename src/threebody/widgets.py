@@ -1,6 +1,5 @@
 import html
 import socket
-from collections.abc import Callable
 from dataclasses import dataclass
 
 import ipywidgets as widgets
@@ -18,7 +17,7 @@ from threebody.keystream import (
     sampling_window,
 )
 from threebody.plots import figure_png, plot_keystream_frame, plot_twin_frame
-from threebody.presets import DEMO_NONCES, DEMO_SEEDS, figure_eight, pythagorean
+from threebody.presets import DEMO_NONCES, DEMO_SEEDS, PRESETS
 from threebody.seeding import NONCE_SIZE, derive_bodies
 from threebody.simulation import (
     Body,
@@ -31,10 +30,6 @@ from threebody.simulation import (
     sample_times,
 )
 
-PRESETS: dict[str, Callable[[], list[Body]]] = {
-    'figure eight': figure_eight,
-    'pythagorean': pythagorean,
-}
 FIELDS: tuple[BodyField, ...] = ('mass', 'x', 'y', 'vx', 'vy')
 # min, max and step, wide enough to hold both presets
 SLIDER_RANGES: dict[BodyField, tuple[float, float, float]] = {

@@ -1,4 +1,5 @@
 import hashlib
+from collections.abc import Callable
 
 from threebody.seeding import NONCE_SIZE
 from threebody.simulation import Body
@@ -20,6 +21,12 @@ def pythagorean() -> list[Body]:
         Body(mass=4.0, x=-2.0, y=-1.0, z=0.0, vx=0.0, vy=0.0, vz=0.0),
         Body(mass=5.0, x=1.0, y=-1.0, z=0.0, vx=0.0, vy=0.0, vz=0.0),
     ]
+
+
+PRESETS: dict[str, Callable[[], list[Body]]] = {
+    'figure eight': figure_eight,
+    'pythagorean': pythagorean,
+}
 
 
 # config 83 of the 2d evaluation, recorded before derivation moved to 3d. The 2d derivation
