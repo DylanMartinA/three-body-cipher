@@ -2,18 +2,26 @@ import re
 import time
 from dataclasses import asdict
 
+import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from threebody.chaos import BodyField, perturb, phase_space_separation, run_twins
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import Extractor, bits_per_sample, keystream_from_run, sampling_window
-from threebody.presets import DEMO_NONCES, DEMO_SEEDS
+from threebody.presets import DEMO_NONCES, DEMO_SEEDS, PRESETS
 from threebody.seeding import NONCE_SIZE, SEED_SIZE, Rejection, derive_with_rejections
-from threebody.simulation import Trajectory, run
+from threebody.simulation import Body, IntegrationStalled, RunConfig, Trajectory, run
 
 KEY_FORMS = 'a key is either demo_seed and demo_nonce, or seed and nonce as hex'
+# long enough for the pythagorean escape at about t = 60, sampled as often as the keystream
+TWIN_RUN = RunConfig(duration=70.0, sample_interval=0.1)
+# a velocity, as in the controls notebook, since nudging the figure eight's positions by 1e-14
+# stalls ias15 at t = 0
+NUDGED_BODY = 0
+NUDGED_FIELD: BodyField = 'vx'
 
 # every route sits under /api, which the vite dev server proxies, so no cors is needed
 app = FastAPI(
@@ -23,7 +31,7 @@ app = FastAPI(
 
 
 class Strict(BaseModel):
-    model_config = ConfigDict(extra='forbid')
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
 
 
 class Key(Strict):
@@ -47,14 +55,20 @@ class DemoKeys(BaseModel):
     nonces: list[DemoNonce]
 
 
-class BodyValues(BaseModel):
-    mass: float
+class BodyValues(Strict):
+    mass: float = Field(gt=0.0)
     x: float
     y: float
     z: float
     vx: float
     vy: float
     vz: float
+
+
+class RunRequest(Strict):
+    preset: str | None = None
+    bodies: list[BodyValues] | None = Field(default=None, min_length=3, max_length=3)
+    nudge: float = 1e-8
 
 
 class SampledPositions(BaseModel):
@@ -74,6 +88,22 @@ class Derivation(BaseModel):
     derive_seconds: float
 
 
+class Nudge(BaseModel):
+    # counted from 1, as the notebooks label them
+    body: int
+    field: BodyField
+    amount: float
+
+
+class TwinRun(BaseModel):
+    bodies: list[BodyValues]
+    nudge: Nudge
+    original: SampledPositions
+    nudged: SampledPositions
+    # phase space distance between the two at each sample
+    separation: list[float]
+
+
 @app.exception_handler(RequestValidationError)
 def invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
     # pydantic's own report quotes what was sent, which can hold a seed, so only say where and what
@@ -85,6 +115,11 @@ def invalid_request(request: Request, error: RequestValidationError) -> JSONResp
         for problem in error.errors()
     ]
     return JSONResponse({'detail': '; '.join(problems)}, status_code=400)
+
+
+@app.exception_handler(IntegrationStalled)
+def stalled(request: Request, error: IntegrationStalled) -> JSONResponse:
+    return JSONResponse({'detail': str(error)}, status_code=422)
 
 
 def from_hex(text: str, size: int, name: str) -> bytes:
@@ -110,6 +145,16 @@ def key_bytes(key: Key) -> tuple[bytes, bytes]:
     if seed is not None and nonce is not None and demo_seed is None and demo_nonce is None:
         return from_hex(seed, SEED_SIZE, 'seed'), from_hex(nonce, NONCE_SIZE, 'nonce')
     raise HTTPException(400, KEY_FORMS)
+
+
+def requested_bodies(request: RunRequest) -> list[Body]:
+    if request.preset is not None and request.bodies is None:
+        if request.preset not in PRESETS:
+            raise HTTPException(400, f'unknown preset, one of: {", ".join(PRESETS)}')
+        return PRESETS[request.preset]()
+    if request.bodies is not None and request.preset is None:
+        return [Body(**body.model_dump()) for body in request.bodies]
+    raise HTTPException(400, 'give either preset or bodies')
 
 
 def sampled_positions(trajectory: Trajectory) -> SampledPositions:
@@ -153,4 +198,23 @@ def derive(request: DeriveRequest) -> Derivation:
         bytes_per_sample=bits_per_sample(params.keystream) // 8,
         rejections=rejections,
         derive_seconds=seconds,
+    )
+
+
+@app.post('/api/run')
+def twin_run(request: RunRequest) -> TwinRun:
+    bodies = requested_bodies(request)
+    nudged_bodies = perturb(bodies, NUDGED_BODY, NUDGED_FIELD, request.nudge)
+    original, nudged = run_twins(bodies, nudged_bodies, TWIN_RUN)
+    separation = phase_space_separation(original, nudged)
+    # bodies that start on top of each other, or extreme values, give nan, which json can't carry
+    returned = (original.positions, nudged.positions, separation)
+    if not all(np.isfinite(values).all() for values in returned):
+        raise HTTPException(422, 'the integration broke down: some values are not finite')
+    return TwinRun(
+        bodies=[BodyValues(**asdict(body)) for body in bodies],
+        nudge=Nudge(body=NUDGED_BODY + 1, field=NUDGED_FIELD, amount=request.nudge),
+        original=sampled_positions(original),
+        nudged=sampled_positions(nudged),
+        separation=separation.tolist(),
     )
