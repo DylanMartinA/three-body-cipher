@@ -1,13 +1,19 @@
 import hashlib
 import json
 import re
+import socket
 import stat
 import subprocess
 import sys
+import time
 from dataclasses import asdict, replace
 from pathlib import Path
+from typing import Any
 
+import httpx
 import pytest
+import uvicorn
+from fastapi import FastAPI
 
 from threebody.cipher import encrypt
 from threebody.cli import main
@@ -168,5 +174,73 @@ def test_no_output_or_error_contains_the_seed(
 def test_console_script_is_installed() -> None:
     script = Path(sys.executable).parent / 'threebody'
     result = subprocess.run([script, '--help'], capture_output=True, text=True, check=True)
-    for command in ('keygen', 'encrypt', 'decrypt'):
+    for command in ('keygen', 'encrypt', 'decrypt', 'serve'):
         assert command in result.stdout
+
+
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(('127.0.0.1', 0))
+        port: int = probe.getsockname()[1]
+        return port
+
+
+def test_serve_binds_to_localhost_and_prints_the_url(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    port = free_port()
+    bound = []
+
+    def bind_instead_of_serving(app: FastAPI, **options: Any) -> None:
+        # the socket uvicorn would listen on, from the same arguments, without serving
+        listener = uvicorn.Config(app, **options).bind_socket()
+        bound.append(listener.getsockname())
+        listener.close()
+
+    monkeypatch.setattr('threebody.cli.uvicorn.run', bind_instead_of_serving)
+    main(['serve', '--port', str(port)])
+    assert bound == [('127.0.0.1', port)]
+    url = f'http://127.0.0.1:{port}'
+    assert capsys.readouterr().out == f'threebody api at {url}/api, docs at {url}/docs\n'
+
+
+def test_serve_has_no_option_to_listen_anywhere_else(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(['serve', '--host', '0.0.0.0'])
+    assert exit_info.value.code == 2
+    assert 'unrecognized arguments: --host 0.0.0.0' in capsys.readouterr().err
+
+
+def test_served_api_answers_on_localhost_and_its_log_holds_no_seed() -> None:
+    port = free_port()
+    script = Path(sys.executable).parent / 'threebody'
+    server = subprocess.Popen(
+        [script, 'serve', '--port', str(port)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    api = f'http://127.0.0.1:{port}/api'
+    try:
+        # polling only, the server starts in about a second
+        deadline = time.monotonic() + 30.0
+        while True:
+            try:
+                health = httpx.get(f'{api}/health')
+                break
+            except httpx.ConnectError:
+                if time.monotonic() > deadline:
+                    raise
+                time.sleep(0.1)
+        key = {'seed': FAST_SEED.hex(), 'nonce': NONCE.hex()}
+        derived = httpx.post(f'{api}/derive', json={'key': key}, timeout=30.0)
+        refused = httpx.post(f'{api}/derive', json={'key': {'demo_seed': FAST_SEED.hex()}})
+    finally:
+        server.terminate()
+        log, _ = server.communicate(timeout=30.0)
+    assert health.json() == {'status': 'ok'}
+    assert (derived.status_code, refused.status_code) == (200, 400)
+    assert f'docs at http://127.0.0.1:{port}/docs' in log
+    assert '"POST /api/derive HTTP/1.1" 200' in log
+    seed_hex = FAST_SEED.hex()
+    assert not any(seed_hex[start : start + 8] in log.lower() for start in range(57))
