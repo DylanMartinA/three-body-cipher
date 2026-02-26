@@ -87,6 +87,40 @@ file:
         }
     }
 
+## Local API
+
+`threebody serve` runs a JSON API for the web frontend. It listens on 127.0.0.1 only, on port
+8000 unless `--port` says otherwise, and has no option to listen anywhere else.
+
+    uv run threebody serve
+    uv run threebody serve --port 8001
+
+FastAPI's docs page at http://127.0.0.1:8000/docs lists every endpoint with its request and
+response shapes, and can send requests from the browser. The page loads Swagger UI from a CDN, so
+it needs a network connection; http://127.0.0.1:8000/openapi.json has the same description
+offline.
+
+- `GET /api/health` answers `{"status": "ok"}`.
+- `GET /api/demo-keys` lists the demo seeds by name and the demo nonces with their hex.
+- `POST /api/derive` takes a key and returns the accepted bodies, each body's positions at every
+  sample of the keystream window, the keystream as hex with the extractor and bytes per sample,
+  the reason each earlier candidate was rejected, and the time the derivation took.
+- `POST /api/run` takes a preset by name, or three bodies, and a nudge to body 1's vx, and returns
+  both runs over 70 time units with the separation between them.
+- `POST /api/encrypt` takes a key and a message as text, and returns the ciphertext as hex.
+- `POST /api/decrypt` takes a seed and the ciphertext as hex, since the nonce is at the front of
+  the ciphertext. The plaintext comes back as text when it is valid UTF-8, and otherwise as hex
+  with `"hex": true`, which is what a wrong seed gives.
+
+A key is either a demo key by name, `{"demo_seed": "demo seed 2", "demo_nonce": "demo nonce 2"}`,
+or a seed and nonce as hex, `{"seed": "<64 hex digits>", "nonce": "<32 hex digits>"}`, and only
+ever travels in a POST body. No seed appears in a URL, a log line, an error or a response. Errors
+are `{"detail": "..."}`, with 400 for a request that is malformed and 422 for one the physics
+can't serve, such as bodies whose integration stalls.
+
+    curl -s http://127.0.0.1:8000/api/derive -H 'content-type: application/json' \
+        -d '{"key": {"demo_seed": "demo seed 2", "demo_nonce": "demo nonce 2"}}'
+
 ## Notebooks
 
 The notebooks in `notebooks/` call into the `threebody` package. Start JupyterLab from the project
@@ -189,8 +223,9 @@ This is an experiment, not a secure cipher. Don't use it to protect anything.
   integration, not from chaos. The hashed extractor, the default, hashes whole samples, so its
   output depends on them too.
 - Deriving the orbit is slow, and how slow depends on the seed and nonce. Candidates are drawn
-  until one stays bound with no body escaping through the window, and checking a bound candidate
-  integrates the whole 60 time units. With the defaults, 652 of 952 candidates over 300 seeds
+  until one stays bound with no body escaping through the window, and whose integration neither
+  stalls nor drifts in energy past 1e-3, and checking a bound candidate integrates the whole 60
+  time units. With the defaults, 652 of 952 candidates over 300 seeds
   were rejected (68%), all for a body escaping or leaving, so a derivation tries about 3 on
   average. Single derivations took from 0.01 s to 1.0 s, with a median of 0.08 s, and since
   encrypt and decrypt each derive, a command can take from a hundredth of a second to about a
