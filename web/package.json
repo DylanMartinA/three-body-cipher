@@ -11,10 +11,14 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@types/three": "^0.187.0",
     "happy-dom": "^21.0.4",
     "prettier": "^3.10.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
   }
 }
