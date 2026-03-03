@@ -4,6 +4,9 @@
   --color-line: #2c2f36;
   --color-grid: #1e2126;
   --color-text: #ebe9e4;
+  --color-body-1: #ffd24d;
+  --color-body-2: #4daaff;
+  --color-body-3: #e6557a;
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --text-medium: 13px;

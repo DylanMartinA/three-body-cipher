@@ -1,8 +1,7 @@
-import { Color, GridHelper, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three'
+import { Color, GridHelper, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { fitDistance } from './framing'
-
-export type Region = { center: Vector3; radius: number }
+import { type BodyMeshes, createBodies, disposeBodies, placeBodies } from './bodies'
+import { type Insets, type Region, fitDistance, regionOf } from './framing'
 
 export type OrbitView = {
   renderer: WebGLRenderer
@@ -11,6 +10,8 @@ export type OrbitView = {
   controls: OrbitControls
   grid: GridHelper
   region: Region
+  insets: Insets
+  bodies: BodyMeshes[]
 }
 
 const FIELD_OF_VIEW = 40
@@ -19,7 +20,7 @@ const GRID_DIVISIONS = 20
 // from the -y side, about 50 degrees above the xy plane
 const VIEW_DIRECTION = new Vector3(0, -0.8, 1).normalize()
 
-export function createView(canvas: HTMLCanvasElement, region: Region): OrbitView {
+export function createView(canvas: HTMLCanvasElement, region: Region, insets: Insets): OrbitView {
   const renderer = new WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   const scene = new Scene()
@@ -30,21 +31,48 @@ export function createView(canvas: HTMLCanvasElement, region: Region): OrbitView
   const controls = new OrbitControls(camera, canvas)
   const grid = gridUnder(region)
   scene.add(grid)
-  const view = { renderer, scene, camera, controls, grid, region }
-  resizeView(view, canvas.clientWidth, canvas.clientHeight)
+  const view = { renderer, scene, camera, controls, grid, region, insets, bodies: [] }
+  resizeView(view, canvas.clientWidth, canvas.clientHeight, insets)
   resetCamera(view)
   return view
 }
 
-export function resizeView(view: OrbitView, width: number, height: number): void {
-  view.renderer.setSize(width, height, false)
-  view.camera.aspect = width / height
-  view.camera.updateProjectionMatrix()
+export function resizeView(view: OrbitView, width: number, height: number, insets: Insets): void {
+  const { renderer, camera } = view
+  view.insets = insets
+  renderer.setSize(width, height, false)
+  // render a view as big as the canvas plus the insets, shifted so its center sits in the middle
+  // of the part the controls leave uncovered
+  const fullWidth = width + insets.right
+  const fullHeight = height + insets.bottom
+  camera.aspect = fullWidth / fullHeight
+  camera.setViewOffset(fullWidth, fullHeight, insets.right, insets.bottom, width, height)
+  camera.updateProjectionMatrix()
+}
+
+export function showOrbit(view: OrbitView, masses: number[], tracks: number[][]): void {
+  const region = regionOf(tracks)
+  for (const { sphere, trail } of view.bodies) view.scene.remove(sphere, trail)
+  disposeBodies(view.bodies)
+  const colors = tracks.map((_, index) => cssValue(`--color-body-${index + 1}`))
+  view.bodies = createBodies(masses, tracks, colors, region.radius)
+  for (const { sphere, trail } of view.bodies) view.scene.add(sphere, trail)
+  view.scene.remove(view.grid)
+  view.grid.dispose()
+  view.grid = gridUnder(region)
+  view.scene.add(view.grid)
+  view.region = region
+  resetCamera(view)
+}
+
+export function showSample(view: OrbitView, sampleIndex: number): void {
+  placeBodies(view.bodies, sampleIndex)
 }
 
 export function resetCamera(view: OrbitView): void {
-  const { camera, controls, region } = view
-  const distance = FRAME_MARGIN * fitDistance(region.radius, camera.fov, camera.aspect)
+  const { renderer, camera, controls, region, insets } = view
+  const size = renderer.getSize(new Vector2())
+  const distance = FRAME_MARGIN * fitDistance(region.radius, camera.fov, size.x, size.y, insets)
   camera.near = region.radius / 100
   camera.far = region.radius * 1000
   camera.updateProjectionMatrix()
