@@ -1,5 +1,6 @@
 import './style.css'
 import { Vector3 } from 'three'
+import { runTwins } from './api/client'
 import type { Insets } from './scene/framing'
 import {
   createView,
@@ -11,11 +12,6 @@ import {
 } from './scene/view'
 import { createBar, showPlayback } from './ui/bar'
 import { advance, createPlayback, sampleIndex, startPlayback } from './ui/playback'
-
-type PresetRun = {
-  bodies: { mass: number }[]
-  original: { times: number[]; positions: number[][] }
-}
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement
 const barElement = document.getElementById('bar') as HTMLElement
@@ -46,13 +42,7 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame)
 
-const response = await fetch('/api/run', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ preset: 'figure eight' }),
-})
-if (!response.ok) throw new Error(`/api/run answered ${response.status}`)
-const run = (await response.json()) as PresetRun
+const run = await runTwins({ preset: 'figure eight' })
 showOrbit(
   view,
   run.bodies.map((body) => body.mass),
