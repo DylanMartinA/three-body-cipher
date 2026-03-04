@@ -9,7 +9,8 @@ import {
   showOrbit,
   showSample,
 } from './scene/view'
-import { createBar } from './ui/bar'
+import { createBar, showPlayback } from './ui/bar'
+import { advance, createPlayback, sampleIndex, startPlayback } from './ui/playback'
 
 type PresetRun = {
   bodies: { mass: number }[]
@@ -17,13 +18,14 @@ type PresetRun = {
 }
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement
-const bar = document.getElementById('bar') as HTMLElement
+const barElement = document.getElementById('bar') as HTMLElement
 
 function insets(): Insets {
-  return { right: 0, bottom: window.innerHeight - bar.getBoundingClientRect().top }
+  return { right: 0, bottom: window.innerHeight - barElement.getBoundingClientRect().top }
 }
 
-createBar(bar, { onResetView: () => resetCamera(view) })
+const playback = createPlayback()
+const bar = createBar(barElement, playback, () => resetCamera(view))
 // about the size of the preset orbits, until one arrives
 const view = createView(canvas, { center: new Vector3(), radius: 2 }, insets())
 
@@ -31,7 +33,14 @@ window.addEventListener('resize', () =>
   resizeView(view, window.innerWidth, window.innerHeight, insets()),
 )
 
-function frame(): void {
+let previousFrame = performance.now()
+function frame(now: number): void {
+  advance(playback, (now - previousFrame) / 1000)
+  previousFrame = now
+  if (playback.times.length > 0) {
+    showSample(view, sampleIndex(playback))
+    showPlayback(bar, playback)
+  }
   renderView(view)
   requestAnimationFrame(frame)
 }
@@ -49,4 +58,4 @@ showOrbit(
   run.bodies.map((body) => body.mass),
   run.original.positions,
 )
-showSample(view, run.original.times.length - 1)
+startPlayback(playback, run.original.times)
