@@ -44,10 +44,13 @@ export function createKeyPicker(
     onChoose(randomKey())
   })
 
+  const header = document.createElement('div')
+  header.className = 'section-header'
+  header.append(heading, random)
   const fields = document.createElement('div')
   fields.className = 'key-fields'
-  fields.append(labelled('Seed', seed), labelled('Nonce', nonce), random)
-  section.append(heading, fields)
+  fields.append(labelled('Seed', seed), labelled('Nonce', nonce))
+  section.append(header, fields)
   container.append(section)
 }
 

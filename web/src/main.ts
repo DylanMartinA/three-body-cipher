@@ -12,6 +12,7 @@ import {
   showSample,
 } from './scene/view'
 import { createBar, showPlayback } from './ui/bar'
+import { createConditions, showConditions } from './ui/conditions'
 import { createKeyPicker } from './ui/keyPicker'
 import { advance, createPlayback, sampleIndex, startPlayback } from './ui/playback'
 
@@ -56,8 +57,10 @@ async function chooseKey(key: Key): Promise<void> {
     derivation.trajectory.positions,
   )
   startPlayback(playback, derivation.trajectory.times)
+  showConditions(conditions, derivation)
 }
 
 const keys = await demoKeys()
 createKeyPicker(panel, keys, (key) => void chooseKey(key))
+const conditions = createConditions(panel)
 await chooseKey({ demo_seed: keys.seeds[0], demo_nonce: keys.nonces[0].name })
