@@ -1,6 +1,7 @@
 import './style.css'
 import { Vector3 } from 'three'
-import { runTwins } from './api/client'
+import { demoKeys, derive } from './api/client'
+import type { Key } from './api/types'
 import type { Insets } from './scene/framing'
 import {
   createView,
@@ -11,18 +12,23 @@ import {
   showSample,
 } from './scene/view'
 import { createBar, showPlayback } from './ui/bar'
+import { createKeyPicker } from './ui/keyPicker'
 import { advance, createPlayback, sampleIndex, startPlayback } from './ui/playback'
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement
+const panel = document.getElementById('panel') as HTMLElement
 const barElement = document.getElementById('bar') as HTMLElement
 
 function insets(): Insets {
-  return { right: 0, bottom: window.innerHeight - barElement.getBoundingClientRect().top }
+  return {
+    right: window.innerWidth - panel.getBoundingClientRect().left,
+    bottom: window.innerHeight - barElement.getBoundingClientRect().top,
+  }
 }
 
 const playback = createPlayback()
 const bar = createBar(barElement, playback, () => resetCamera(view))
-// about the size of the preset orbits, until one arrives
+// about the size of a derived orbit, until one arrives
 const view = createView(canvas, { center: new Vector3(), radius: 2 }, insets())
 
 window.addEventListener('resize', () =>
@@ -42,10 +48,16 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame)
 
-const run = await runTwins({ preset: 'figure eight' })
-showOrbit(
-  view,
-  run.bodies.map((body) => body.mass),
-  run.original.positions,
-)
-startPlayback(playback, run.original.times)
+async function chooseKey(key: Key): Promise<void> {
+  const derivation = await derive({ key })
+  showOrbit(
+    view,
+    derivation.bodies.map((body) => body.mass),
+    derivation.trajectory.positions,
+  )
+  startPlayback(playback, derivation.trajectory.times)
+}
+
+const keys = await demoKeys()
+createKeyPicker(panel, keys, (key) => void chooseKey(key))
+await chooseKey({ demo_seed: keys.seeds[0], demo_nonce: keys.nonces[0].name })
