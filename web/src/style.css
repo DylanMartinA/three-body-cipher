@@ -128,6 +128,10 @@ select:disabled {
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
 }
 
+.panel section:empty {
+  display: none;
+}
+
 .panel h2 {
   margin: 0 0 var(--space-1);
   font-size: var(--text-small);
@@ -206,4 +210,12 @@ select:disabled {
 
 .body-3 {
   color: var(--color-body-3);
+}
+
+.panel .status {
+  margin: 0;
+}
+
+.panel .status.failed {
+  color: var(--color-text);
 }

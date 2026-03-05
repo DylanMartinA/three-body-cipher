@@ -1,7 +1,8 @@
 import './style.css'
 import { Vector3 } from 'three'
 import { demoKeys, derive } from './api/client'
-import type { Key } from './api/types'
+import type { DemoKeys, Derivation } from './api/types'
+import { keyChooser } from './keyChooser'
 import type { Insets } from './scene/framing'
 import {
   createView,
@@ -15,6 +16,7 @@ import { createBar, showPlayback } from './ui/bar'
 import { createConditions, showConditions } from './ui/conditions'
 import { createKeyPicker } from './ui/keyPicker'
 import { advance, createPlayback, sampleIndex, startPlayback } from './ui/playback'
+import { createStatus, showStatus } from './ui/status'
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement
 const panel = document.getElementById('panel') as HTMLElement
@@ -49,8 +51,10 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame)
 
-async function chooseKey(key: Key): Promise<void> {
-  const derivation = await derive({ key })
+const status = createStatus(panel)
+const conditions = createConditions(panel)
+
+function showDerivation(derivation: Derivation): void {
   showOrbit(
     view,
     derivation.bodies.map((body) => body.mass),
@@ -60,7 +64,23 @@ async function chooseKey(key: Key): Promise<void> {
   showConditions(conditions, derivation)
 }
 
-const keys = await demoKeys()
-createKeyPicker(panel, keys, (key) => void chooseKey(key))
-const conditions = createConditions(panel)
-await chooseKey({ demo_seed: keys.seeds[0], demo_nonce: keys.nonces[0].name })
+const chooseKey = keyChooser({
+  derive: (key) => derive({ key }),
+  show: showDerivation,
+  report: (text, failed) => showStatus(status, text, failed),
+})
+
+async function start(): Promise<void> {
+  showStatus(status, 'Loading demo keys', false)
+  let keys: DemoKeys
+  try {
+    keys = await demoKeys()
+  } catch (error) {
+    showStatus(status, (error as Error).message, true)
+    return
+  }
+  panel.prepend(createKeyPicker(keys, (key) => void chooseKey(key)))
+  await chooseKey({ demo_seed: keys.seeds[0], demo_nonce: keys.nonces[0].name })
+}
+
+void start()

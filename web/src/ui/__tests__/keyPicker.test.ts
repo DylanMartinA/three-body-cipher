@@ -18,7 +18,7 @@ let random: HTMLButtonElement
 beforeEach(() => {
   document.body.innerHTML = ''
   onChoose = vi.fn<(key: Key) => void>()
-  createKeyPicker(document.body, keys, onChoose)
+  document.body.append(createKeyPicker(keys, onChoose))
   ;[seed, nonce] = document.querySelectorAll('select')
   random = document.querySelector('button') as HTMLButtonElement
 })

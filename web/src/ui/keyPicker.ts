@@ -11,11 +11,7 @@ export function randomKey(): HexKey {
   return { seed: randomHex(SEED_BYTES), nonce: randomHex(NONCE_BYTES) }
 }
 
-export function createKeyPicker(
-  container: HTMLElement,
-  keys: DemoKeys,
-  onChoose: (key: Key) => void,
-): void {
+export function createKeyPicker(keys: DemoKeys, onChoose: (key: Key) => void): HTMLElement {
   const section = document.createElement('section')
   const heading = document.createElement('h2')
   heading.textContent = 'Key'
@@ -51,7 +47,7 @@ export function createKeyPicker(
   fields.className = 'key-fields'
   fields.append(labelled('Seed', seed), labelled('Nonce', nonce))
   section.append(header, fields)
-  container.append(section)
+  return section
 }
 
 function dropdown(names: string[]): HTMLSelectElement {

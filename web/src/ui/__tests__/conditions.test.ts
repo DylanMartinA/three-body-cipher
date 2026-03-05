@@ -16,21 +16,31 @@ const derivation: Derivation = {
   derive_seconds: 0.014587,
 }
 
-let content: HTMLElement
+let section: HTMLElement
 
 beforeEach(() => {
   document.body.innerHTML = ''
-  content = createConditions(document.body)
-  showConditions(content, derivation)
+  section = createConditions(document.body)
+  showConditions(section, derivation)
 })
 
 function rows(): string[][] {
-  return [...content.querySelectorAll('tr')].map((row) =>
+  return [...section.querySelectorAll('tr')].map((row) =>
     [...row.children].map((cell) => cell.textContent ?? ''),
   )
 }
 
+describe('createConditions', () => {
+  it('starts out empty, so the panel can hide it', () => {
+    expect(createConditions(document.body).childElementCount).toBe(0)
+  })
+})
+
 describe('showConditions', () => {
+  it('is headed by the initial conditions', () => {
+    expect(section.querySelector('h2')?.textContent).toBe('Initial conditions')
+  })
+
   it('shows each body with four significant figures', () => {
     expect(rows()[1]).toEqual(['1', '1.456', '0.4973', '-0.01235', '0.000'])
   })
@@ -49,25 +59,25 @@ describe('showConditions', () => {
   })
 
   it('colors each row by its body', () => {
-    const bodyRows = [...content.querySelectorAll('tr[class]')].map((row) => row.className)
+    const bodyRows = [...section.querySelectorAll('tr[class]')].map((row) => row.className)
     expect(bodyRows).toEqual(['body-1', 'body-2', 'body-3', 'body-1', 'body-2', 'body-3'])
   })
 
   it('shows the rejections and the derivation time', () => {
-    const lines = [...content.querySelectorAll('p')].map((line) => line.textContent)
+    const lines = [...section.querySelectorAll('p')].map((line) => line.textContent)
     expect(lines).toEqual(['3 candidates rejected: 2 escape, 1 leaving', 'Derived in 0.015 s'])
   })
 
   it('writes values under 1e-3 with an exponent, so columns stay narrow', () => {
     const tiny = { ...derivation.bodies[0], vy: -0.000070091 }
-    showConditions(content, { ...derivation, bodies: [tiny, ...derivation.bodies.slice(1)] })
+    showConditions(section, { ...derivation, bodies: [tiny, ...derivation.bodies.slice(1)] })
     expect(rows()[5][3]).toBe('-7.009e-5')
   })
 
   it('replaces the previous derivation', () => {
-    showConditions(content, { ...derivation, rejections: [] })
-    expect(content.querySelectorAll('table')).toHaveLength(1)
-    expect(content.querySelector('p')?.textContent).toBe('No candidates rejected')
+    showConditions(section, { ...derivation, rejections: [] })
+    expect(section.querySelectorAll('table')).toHaveLength(1)
+    expect(section.querySelector('p')?.textContent).toBe('No candidates rejected')
   })
 })
 

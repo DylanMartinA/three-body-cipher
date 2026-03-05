@@ -4,17 +4,16 @@ const SIGNIFICANT_FIGURES = 4
 // the order src/threebody/seeding.py checks them in
 const REASONS: Rejection[] = ['unbound', 'stall', 'drift', 'escape', 'leaving']
 
+// empty, and so hidden, until the first derivation
 export function createConditions(container: HTMLElement): HTMLElement {
   const section = document.createElement('section')
-  const heading = document.createElement('h2')
-  heading.textContent = 'Initial conditions'
-  const content = document.createElement('div')
-  section.append(heading, content)
   container.append(section)
-  return content
+  return section
 }
 
-export function showConditions(content: HTMLElement, derivation: Derivation): void {
+export function showConditions(section: HTMLElement, derivation: Derivation): void {
+  const heading = document.createElement('h2')
+  heading.textContent = 'Initial conditions'
   const table = document.createElement('table')
   table.className = 'conditions'
   table.append(
@@ -27,7 +26,7 @@ export function showConditions(content: HTMLElement, derivation: Derivation): vo
   rejections.textContent = rejectionSummary(derivation.rejections)
   const time = document.createElement('p')
   time.textContent = `Derived in ${derivation.derive_seconds.toPrecision(2)} s`
-  content.replaceChildren(table, rejections, time)
+  section.replaceChildren(heading, table, rejections, time)
 }
 
 export function rejectionSummary(rejections: Rejection[]): string {
