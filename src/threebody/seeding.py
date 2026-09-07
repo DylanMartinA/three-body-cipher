@@ -43,18 +43,21 @@ DEFAULT_SEEDING = SeedingConfig(
 )
 
 
-def unit_floats(seed: bytes, nonce: bytes, counter: int, count: int) -> list[float]:
-    if len(seed) != SEED_SIZE:
-        raise ValueError(f'seed must be {SEED_SIZE} bytes')
-    if len(nonce) != NONCE_SIZE:
-        raise ValueError(f'nonce must be {NONCE_SIZE} bytes')
-    expansion_input = SEED_DOMAIN + counter.to_bytes(4, 'big') + nonce + seed
+def shake_units(expansion_input: bytes, count: int) -> list[float]:
     stream = hashlib.shake_256(expansion_input).digest(8 * count)
     # top 53 bits of each 8 byte chunk over 2**53, both exact, so every draw is in [0, 1)
     return [
         (int.from_bytes(stream[offset : offset + 8], 'big') >> 11) / 2.0**53
         for offset in range(0, len(stream), 8)
     ]
+
+
+def unit_floats(seed: bytes, nonce: bytes, counter: int, count: int) -> list[float]:
+    if len(seed) != SEED_SIZE:
+        raise ValueError(f'seed must be {SEED_SIZE} bytes')
+    if len(nonce) != NONCE_SIZE:
+        raise ValueError(f'nonce must be {NONCE_SIZE} bytes')
+    return shake_units(SEED_DOMAIN + counter.to_bytes(4, 'big') + nonce + seed, count)
 
 
 def scale(unit: float, bounds: tuple[float, float]) -> float:
