@@ -43,18 +43,21 @@ DEFAULT_SEEDING = SeedingConfig(
 )
 
 
-def unit_floats(seed: bytes, nonce: bytes, counter: int, count: int) -> list[float]:
-    if len(seed) != SEED_SIZE:
-        raise ValueError(f'seed must be {SEED_SIZE} bytes')
-    if len(nonce) != NONCE_SIZE:
-        raise ValueError(f'nonce must be {NONCE_SIZE} bytes')
-    expansion_input = SEED_DOMAIN + counter.to_bytes(4, 'big') + nonce + seed
+def shake_units(expansion_input: bytes, count: int) -> list[float]:
     stream = hashlib.shake_256(expansion_input).digest(8 * count)
     # top 53 bits of each 8 byte chunk over 2**53, both exact, so every draw is in [0, 1)
     return [
         (int.from_bytes(stream[offset : offset + 8], 'big') >> 11) / 2.0**53
         for offset in range(0, len(stream), 8)
     ]
+
+
+def unit_floats(seed: bytes, nonce: bytes, counter: int, count: int) -> list[float]:
+    if len(seed) != SEED_SIZE:
+        raise ValueError(f'seed must be {SEED_SIZE} bytes')
+    if len(nonce) != NONCE_SIZE:
+        raise ValueError(f'nonce must be {NONCE_SIZE} bytes')
+    return shake_units(SEED_DOMAIN + counter.to_bytes(4, 'big') + nonce + seed, count)
 
 
 def scale(unit: float, bounds: tuple[float, float]) -> float:
@@ -113,9 +116,9 @@ def energy_drift(bodies: list[Body], trajectory: Trajectory) -> float:
     return float(np.abs((trajectory.energies - initial) / initial).max())
 
 
-def rejection(
+def checked_window(
     bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig
-) -> Rejection | None:
+) -> Trajectory | Rejection:
     if internal_energy(bodies) >= 0.0:
         return 'unbound'
     # the same run the keystream samples, since a run with other stops drifts away from it;
@@ -133,7 +136,14 @@ def rejection(
     # hasn't reached the escape distance yet, so there it counts at any distance
     if escape_flags(bodies, trajectory, 0.0)[-1].any():
         return 'leaving'
-    return None
+    return trajectory
+
+
+def rejection(
+    bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig
+) -> Rejection | None:
+    checked = checked_window(bodies, seeding, keystream)
+    return None if isinstance(checked, Trajectory) else checked
 
 
 def is_acceptable(bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig) -> bool:
