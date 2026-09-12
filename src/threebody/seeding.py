@@ -117,14 +117,17 @@ def energy_drift(bodies: list[Body], trajectory: Trajectory) -> float:
 
 
 def checked_window(
-    bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig
+    bodies: list[Body],
+    seeding: SeedingConfig,
+    keystream: KeystreamConfig,
+    max_steps: int | None = None,
 ) -> Trajectory | Rejection:
     if internal_energy(bodies) >= 0.0:
         return 'unbound'
     # the same run the keystream samples, since a run with other stops drifts away from it;
     # a body that escaped during the warm-up is still flagged at the first sample
     try:
-        trajectory = run(bodies, sampling_window(keystream))
+        trajectory = run(bodies, sampling_window(keystream), max_steps=max_steps)
     except IntegrationStalled:
         return 'stall'
     # first, since once the integration has broken the escape checks read motion that isn't there

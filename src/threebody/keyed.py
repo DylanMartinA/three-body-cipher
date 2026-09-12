@@ -1,7 +1,7 @@
 import itertools
 import math
 from collections import Counter
-from dataclasses import astuple, replace
+from dataclasses import replace
 from typing import Literal
 
 import numpy as np
@@ -22,6 +22,9 @@ from threebody.seeding import (
 from threebody.simulation import Body, IntegrationStalled, Trajectory, run
 
 KEYED_DOMAIN = b'threebody keyed offsets v1'
+# about 3 s a run here, and about 3x the most steps any of 952 seed candidates took; a public
+# system can put two bodies close enough to take hours without ever stalling
+MAX_STEPS = 1_000_000
 
 KeyedRejection = Rejection | Literal['unseparated']
 
@@ -53,31 +56,37 @@ def keyed_candidate(
 
 
 def check_public(system: list[Body], spread: float, keystream: KeystreamConfig) -> None:
+    bits = keystream.fraction_bits
     # offsets under one quantization step can leave the first samples on the public run's
-    if not (math.isfinite(spread) and spread >= 2.0**-keystream.fraction_bits):
+    step, limit = 2.0**-bits, 2.0 ** (63 - bits)
+    if not step <= spread < limit:
         raise ValueError(
-            f'spread must be finite and at least 2**-{keystream.fraction_bits}, '
-            'the quantization step'
+            f'spread must be at least 2**-{bits}, the quantization step, '
+            f'and under 2**{63 - bits}, the largest value it holds'
         )
-    if not all(math.isfinite(value) for body in system for value in astuple(body)):
-        raise ValueError('public system values must be finite')
-    if not all(body.mass > 0.0 for body in system):
-        raise ValueError('public system masses must be positive')
+    if not all(0.0 < body.mass < math.inf for body in system):
+        raise ValueError('public system masses must be positive and finite')
+    if not all(abs(getattr(body, field)) < limit for body in system for field in MOTION_FIELDS):
+        raise ValueError(
+            f'public system positions and velocities must be finite and under 2**{63 - bits}'
+        )
 
 
 def public_states(system: list[Body], keystream: KeystreamConfig) -> NDArray[np.int64]:
     # recentered, since that is the keyed orbit with every offset at zero
     try:
-        trajectory = run(to_center_of_mass_frame(system), sampling_window(keystream))
-    except IntegrationStalled:
-        raise ValueError('the public system stalls, so it has no run to key against') from None
+        trajectory = run(
+            to_center_of_mass_frame(system), sampling_window(keystream), max_steps=MAX_STEPS
+        )
+    except IntegrationStalled as error:
+        raise ValueError(f'the public system has no run to key against: {error}') from None
     return quantize(state_vectors(trajectory), keystream)
 
 
 def keyed_rejection(
     bodies: list[Body], public: NDArray[np.int64], params: PublicParams
 ) -> KeyedRejection | None:
-    checked = checked_window(bodies, params.seeding, params.keystream)
+    checked = checked_window(bodies, params.seeding, params.keystream, MAX_STEPS)
     if not isinstance(checked, Trajectory):
         return checked
     # a sample that quantizes the same as the public run gives its block of keystream to
