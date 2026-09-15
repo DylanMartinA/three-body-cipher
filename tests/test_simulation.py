@@ -238,6 +238,19 @@ def test_the_guard_leaves_a_run_that_never_stalls_unchanged() -> None:
     )
 
 
+def test_run_raises_once_it_takes_max_steps() -> None:
+    # the figure eight takes 1621 steps to t = 10
+    with pytest.raises(IntegrationStalled, match='took 500 steps without reaching the sample'):
+        run(figure_eight(), RunConfig(duration=10.0, sample_interval=0.1), max_steps=500)
+
+
+def test_a_step_limit_the_run_never_reaches_leaves_it_unchanged() -> None:
+    limited = run(pythagorean(), WINDOW, max_steps=1_000_000)
+    unlimited = run(pythagorean(), WINDOW)
+    np.testing.assert_array_equal(limited.positions, unlimited.positions)
+    np.testing.assert_array_equal(limited.velocities, unlimited.velocities)
+
+
 def test_first_samples_cuts_every_array_to_the_count() -> None:
     trajectory = run(pythagorean(), RunConfig(duration=1.0, sample_interval=0.1))
     first = first_samples(trajectory, 4)

@@ -70,7 +70,12 @@ def first_samples(trajectory: Trajectory, count: int) -> Trajectory:
     )
 
 
-def run(bodies: list[Body], config: RunConfig, min_distance: float = 0.0) -> Trajectory:
+def run(
+    bodies: list[Body],
+    config: RunConfig,
+    min_distance: float = 0.0,
+    max_steps: int | None = None,
+) -> Trajectory:
     sim = build_simulation(bodies, config.epsilon)
     # zero is rebound's default, which leaves the check off
     sim.exit_min_distance = min_distance
@@ -81,6 +86,9 @@ def run(bodies: list[Body], config: RunConfig, min_distance: float = 0.0) -> Tra
         # the step onto a sample is cut short to land on it, so the next one it proposes can be
         # any size; it only watches the step sizes, so a run that never stalls is unchanged
         if state.dt < MIN_STEP and state.t != target:
+            sim.stop()
+        # a tight binary never stalls, but its steps stay small enough to take hours
+        if max_steps is not None and state.steps_done >= max_steps:
             sim.stop()
 
     sim.heartbeat = stop_if_stalled
@@ -98,6 +106,11 @@ def run(bodies: list[Body], config: RunConfig, min_distance: float = 0.0) -> Tra
                     times=times, positions=positions, velocities=velocities, energies=energies
                 ),
                 index,
+            )
+        if sim.t != target and max_steps is not None and sim.steps_done >= max_steps:
+            raise IntegrationStalled(
+                f'integration took {max_steps} steps without reaching the sample at '
+                f't = {target:.6g}'
             )
         if sim.t != target:
             raise IntegrationStalled(

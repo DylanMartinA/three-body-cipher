@@ -220,44 +220,53 @@ def test_an_unbound_system_cannot_be_keyed_at_any_attempt() -> None:
 def test_a_public_system_that_stalls_cannot_be_keyed() -> None:
     # nudging the figure eight's positions by 1e-14 stalls ias15 at t = 0, as in api.py
     stalling = perturb(figure_eight(), 0, 'x', 1e-14)
-    with pytest.raises(ValueError, match='the public system stalls'):
+    with pytest.raises(ValueError, match='no run to key against: integration stalled at t = '):
         derive_keyed(SECRET, NONCE, stalling, SPREAD, DEFAULT_PARAMS)
 
 
-@pytest.mark.parametrize('spread', [0.0, -SPREAD, 2.0**-41, 1e-13, math.nan, math.inf, -math.inf])
-def test_refuses_a_spread_the_quantization_cannot_resolve_or_that_is_not_finite(
-    spread: float,
-) -> None:
-    with pytest.raises(ValueError, match='spread must be finite and at least 2\\*\\*-40'):
+@pytest.mark.parametrize(
+    'spread',
+    [0.0, -SPREAD, 2.0**-41, 1e-13, 2.0**23, 1e300, math.nan, math.inf, -math.inf],
+)
+def test_refuses_a_spread_the_quantization_cannot_resolve_or_hold(spread: float) -> None:
+    with pytest.raises(
+        ValueError, match='spread must be at least 2\\*\\*-40, .* and under 2\\*\\*23'
+    ):
         check_public(demo_system(), spread, DEFAULT_PARAMS.keystream)
 
 
-def test_accepts_a_spread_of_exactly_one_quantization_step() -> None:
-    check_public(demo_system(), 2.0**-40, DEFAULT_PARAMS.keystream)
+@pytest.mark.parametrize('spread', [2.0**-40, 2.0**23 * (1 - 2.0**-53)])
+def test_accepts_a_spread_from_one_quantization_step_to_just_under_the_range(
+    spread: float,
+) -> None:
+    check_public(demo_system(), spread, DEFAULT_PARAMS.keystream)
 
 
-def test_the_spread_floor_follows_the_fraction_bits() -> None:
+def test_the_spread_range_follows_the_fraction_bits() -> None:
     coarse = replace(DEFAULT_PARAMS.keystream, fraction_bits=20)
     check_public(demo_system(), 2.0**-20, coarse)
-    with pytest.raises(ValueError, match='at least 2\\*\\*-20'):
+    with pytest.raises(ValueError, match='at least 2\\*\\*-20, .* under 2\\*\\*43'):
         check_public(demo_system(), 2.0**-21, coarse)
 
 
 @pytest.mark.parametrize(
-    ('field', 'value'), [('x', math.nan), ('vz', math.inf), ('mass', -math.inf)]
+    ('field', 'value'),
+    [('x', math.nan), ('vz', math.inf), ('y', -(2.0**23)), ('vx', 1e300)],
 )
-def test_refuses_a_public_system_with_a_value_that_is_not_finite(field: str, value: float) -> None:
+def test_refuses_a_public_position_or_velocity_the_quantization_cannot_hold(
+    field: str, value: float
+) -> None:
     system = demo_system()
     system[1] = replace(system[1], **{field: value})
-    with pytest.raises(ValueError, match='public system values must be finite'):
+    with pytest.raises(ValueError, match='positions and velocities must be finite and under 2'):
         check_public(system, SPREAD, DEFAULT_PARAMS.keystream)
 
 
-@pytest.mark.parametrize('mass', [0.0, -1.0])
-def test_refuses_a_public_system_with_a_mass_that_is_not_positive(mass: float) -> None:
+@pytest.mark.parametrize('mass', [0.0, -1.0, math.inf, math.nan])
+def test_refuses_a_public_mass_that_is_not_positive_and_finite(mass: float) -> None:
     system = demo_system()
     system[2] = replace(system[2], mass=mass)
-    with pytest.raises(ValueError, match='public system masses must be positive'):
+    with pytest.raises(ValueError, match='public system masses must be positive and finite'):
         check_public(system, SPREAD, DEFAULT_PARAMS.keystream)
 
 
