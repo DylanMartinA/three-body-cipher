@@ -80,6 +80,8 @@ def test_every_endpoint_is_a_plain_function_so_it_runs_in_the_threadpool() -> No
         '/api/demo-keys',
         '/api/derive',
         '/api/run',
+        '/api/systems',
+        '/api/validate',
         '/api/encrypt',
         '/api/decrypt',
     }
@@ -221,7 +223,7 @@ def test_run_gives_a_preset_its_nudged_copy_and_their_separation(client: TestCli
     nudged_bodies = perturb(pythagorean(), 0, 'vx', 1e-8)
     original, nudged = run(pythagorean(), TWIN_RUN), run(nudged_bodies, TWIN_RUN)
     assert twins['bodies'] == body_dicts(pythagorean())
-    assert twins['nudge'] == {'body': 1, 'field': 'vx', 'amount': 1e-8}
+    assert twins['nudge'] == {'body_index': 0, 'field': 'vx', 'amount': 1e-8}
     np.testing.assert_array_equal(tracks(twins['original']['positions']), original.positions)
     np.testing.assert_array_equal(tracks(twins['nudged']['positions']), nudged.positions)
     np.testing.assert_array_equal(twins['original']['times'], original.times)

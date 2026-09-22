@@ -10,6 +10,7 @@ from numpy.typing import NDArray
 from threebody.chaos import BodyField, perturb, phase_space_separation
 from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
+from threebody.encounters import MIN_DISTANCE
 from threebody.keystream import (
     bits_per_sample,
     keystream_from_run,
@@ -41,9 +42,6 @@ SLIDER_RANGES: dict[BodyField, tuple[float, float, float]] = {
 }
 # long enough for the pythagorean escape at about t = 60
 CONTROLS_RUN = RunConfig(duration=70.0, sample_interval=0.05)
-# sliders make head-on falls easy to set up, and those stall ias15; the closest pass of either
-# preset is above 1e-4
-MIN_DISTANCE = 1e-5
 # a two panel frame takes about 140 ms to draw here, and frames sent faster than they draw queue
 # up and keep playing after pause
 PLAY_INTERVAL = 250

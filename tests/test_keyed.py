@@ -12,7 +12,8 @@ from threebody.config_files import DEFAULT_PARAMS
 from threebody.keyed import (
     KEYED_DOMAIN,
     KeyedRejection,
-    check_public,
+    check_spread,
+    check_system,
     derive_keyed,
     keyed_candidate,
     keyed_rejection,
@@ -232,21 +233,21 @@ def test_refuses_a_spread_the_quantization_cannot_resolve_or_hold(spread: float)
     with pytest.raises(
         ValueError, match='spread must be at least 2\\*\\*-40, .* and under 2\\*\\*23'
     ):
-        check_public(demo_system(), spread, DEFAULT_PARAMS.keystream)
+        check_spread(spread, DEFAULT_PARAMS.keystream)
 
 
 @pytest.mark.parametrize('spread', [2.0**-40, 2.0**23 * (1 - 2.0**-53)])
 def test_accepts_a_spread_from_one_quantization_step_to_just_under_the_range(
     spread: float,
 ) -> None:
-    check_public(demo_system(), spread, DEFAULT_PARAMS.keystream)
+    check_spread(spread, DEFAULT_PARAMS.keystream)
 
 
 def test_the_spread_range_follows_the_fraction_bits() -> None:
     coarse = replace(DEFAULT_PARAMS.keystream, fraction_bits=20)
-    check_public(demo_system(), 2.0**-20, coarse)
+    check_spread(2.0**-20, coarse)
     with pytest.raises(ValueError, match='at least 2\\*\\*-20, .* under 2\\*\\*43'):
-        check_public(demo_system(), 2.0**-21, coarse)
+        check_spread(2.0**-21, coarse)
 
 
 @pytest.mark.parametrize(
@@ -259,7 +260,7 @@ def test_refuses_a_public_position_or_velocity_the_quantization_cannot_hold(
     system = demo_system()
     system[1] = replace(system[1], **{field: value})
     with pytest.raises(ValueError, match='positions and velocities must be finite and under 2'):
-        check_public(system, SPREAD, DEFAULT_PARAMS.keystream)
+        check_system(system, DEFAULT_PARAMS.keystream)
 
 
 @pytest.mark.parametrize('mass', [0.0, -1.0, math.inf, math.nan])
@@ -267,7 +268,7 @@ def test_refuses_a_public_mass_that_is_not_positive_and_finite(mass: float) -> N
     system = demo_system()
     system[2] = replace(system[2], mass=mass)
     with pytest.raises(ValueError, match='public system masses must be positive and finite'):
-        check_public(system, SPREAD, DEFAULT_PARAMS.keystream)
+        check_system(system, DEFAULT_PARAMS.keystream)
 
 
 def test_derive_checks_the_public_system_before_running_anything() -> None:

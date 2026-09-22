@@ -25,10 +25,6 @@ IAS15_EPSILON = 1e-9
 MIN_STEP = 1e-14
 
 
-class IntegrationStalled(RuntimeError):
-    pass
-
-
 @dataclass(frozen=True)
 class RunConfig:
     duration: float
@@ -43,6 +39,14 @@ class Trajectory:
     positions: NDArray[np.float64]
     velocities: NDArray[np.float64]
     energies: NDArray[np.float64]
+
+
+class IntegrationStalled(RuntimeError):
+    def __init__(self, message: str, time: float, samples: Trajectory) -> None:
+        super().__init__(message)
+        # where the run got to, and the samples it took before then
+        self.time = time
+        self.samples = samples
 
 
 def build_simulation(bodies: list[Body], epsilon: float = IAS15_EPSILON) -> rebound.Simulation:
@@ -92,36 +96,41 @@ def run(
             sim.stop()
 
     sim.heartbeat = stop_if_stalled
-    times = np.empty_like(targets)
     positions = np.empty((len(targets), len(bodies), 3))
-    velocities = np.empty_like(positions)
-    energies = np.empty_like(targets)
+    # filled in place as the run goes
+    samples = Trajectory(
+        times=np.empty_like(targets),
+        positions=positions,
+        velocities=np.empty_like(positions),
+        energies=np.empty_like(targets),
+    )
     for index, target in enumerate(targets):
         try:
             sim.integrate(target, exact_finish_time=1)
         except rebound.Encounter:
             # a pass this close can stall ias15, so keep the samples from before it
-            return first_samples(
-                Trajectory(
-                    times=times, positions=positions, velocities=velocities, energies=energies
-                ),
-                index,
-            )
-        if sim.t != target and max_steps is not None and sim.steps_done >= max_steps:
-            raise IntegrationStalled(
-                f'integration took {max_steps} steps without reaching the sample at '
-                f't = {target:.6g}'
-            )
+            return first_samples(samples, index)
         if sim.t != target:
-            raise IntegrationStalled(
-                f'integration stalled at t = {sim.t:.6g} on the way to the sample at '
-                f't = {target:.6g}: ias15 wanted a step under {MIN_STEP:g}'
-            )
-        times[index] = sim.t
-        positions[index] = [(particle.x, particle.y, particle.z) for particle in sim.particles]
-        velocities[index] = [(particle.vx, particle.vy, particle.vz) for particle in sim.particles]
-        energies[index] = sim.energy()
-    return Trajectory(times=times, positions=positions, velocities=velocities, energies=energies)
+            if max_steps is not None and sim.steps_done >= max_steps:
+                message = (
+                    f'integration took {max_steps} steps without reaching the sample at '
+                    f't = {target:.6g}'
+                )
+            else:
+                message = (
+                    f'integration stalled at t = {sim.t:.6g} on the way to the sample at '
+                    f't = {target:.6g}: ias15 wanted a step under {MIN_STEP:g}'
+                )
+            raise IntegrationStalled(message, sim.t, first_samples(samples, index))
+        samples.times[index] = sim.t
+        samples.positions[index] = [
+            (particle.x, particle.y, particle.z) for particle in sim.particles
+        ]
+        samples.velocities[index] = [
+            (particle.vx, particle.vy, particle.vz) for particle in sim.particles
+        ]
+        samples.energies[index] = sim.energy()
+    return samples
 
 
 def relative_energy_error(trajectory: Trajectory) -> NDArray[np.float64]:

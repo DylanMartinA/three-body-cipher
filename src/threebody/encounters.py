@@ -6,6 +6,9 @@ from numpy.typing import NDArray
 from threebody.simulation import Body, Trajectory
 
 PAIRS = ((0, 1), (0, 2), (1, 2))
+# head-on falls stall ias15, which the controls' sliders made easy to set up; the closest pass of
+# either preset is above 1e-4
+MIN_DISTANCE = 1e-5
 
 
 @dataclass(frozen=True)

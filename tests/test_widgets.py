@@ -9,6 +9,7 @@ from threebody import widgets
 from threebody.chaos import perturb, phase_space_separation
 from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
+from threebody.encounters import MIN_DISTANCE
 from threebody.keystream import bits_per_sample, capacity, keystream, sampling_window
 from threebody.plots import figure_png, plot_keystream_frame, plot_twin_frame
 from threebody.presets import DEMO_NONCES, DEMO_SEEDS, PRESETS, figure_eight, pythagorean
@@ -28,7 +29,6 @@ from threebody.widgets import (
     DEFAULT_NUDGE,
     FIELDS,
     FRAME_STEP,
-    MIN_DISTANCE,
     PLAY_INTERVAL,
     SLIDER_RANGES,
     demo_panel,

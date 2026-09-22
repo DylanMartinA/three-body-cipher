@@ -6,14 +6,22 @@ import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
 from threebody.chaos import BodyField, perturb, phase_space_separation, run_twins
 from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
+from threebody.keyed import Unkeyable, check_system, checked_public
 from threebody.keystream import Extractor, bits_per_sample, keystream_from_run, sampling_window
 from threebody.presets import DEMO_NONCES, DEMO_SEEDS, PRESETS
-from threebody.seeding import NONCE_SIZE, SEED_SIZE, Rejection, derive_with_rejections
+from threebody.seeding import (
+    NONCE_SIZE,
+    SEED_SIZE,
+    Rejection,
+    derive_bodies,
+    derive_with_rejections,
+)
 from threebody.simulation import Body, IntegrationStalled, RunConfig, Trajectory, run
 
 KEY_FORMS = 'a key is either demo_seed and demo_nonce, or seed and nonce as hex'
@@ -87,6 +95,10 @@ class RunRequest(Strict):
     nudge: float = 1e-8
 
 
+class SystemRequest(Strict):
+    system: list[BodyValues] = Field(min_length=3, max_length=3)
+
+
 class SampledPositions(BaseModel):
     times: list[float]
     # one flat list per body: x, y and z at each sample in turn
@@ -105,8 +117,8 @@ class Derivation(BaseModel):
 
 
 class Nudge(BaseModel):
-    # counted from 1, as the notebooks label them
-    body: int
+    # counted from 0, so body_index 0 is the first body
+    body_index: int
     field: BodyField
     amount: float
 
@@ -118,6 +130,26 @@ class TwinRun(BaseModel):
     nudged: SampledPositions
     # phase space distance between the two at each sample
     separation: list[float]
+
+
+class StartingSystem(BaseModel):
+    name: str
+    system: list[BodyValues]
+
+
+class Verdict(BaseModel):
+    # null when the system passes every check a keyed orbit has to
+    reason: Rejection | None
+    # counted from 0, where the checks can tell which body and when
+    body_index: int | None
+    time: float | None
+
+
+class Validation(BaseModel):
+    # the recentered system on the keystream's schedule, as keyed derivation runs it, up to any
+    # stall
+    trajectory: SampledPositions
+    verdict: Verdict
 
 
 class Sealed(BaseModel):
@@ -200,6 +232,16 @@ def requested_bodies(request: RunRequest) -> list[Body]:
     raise HTTPException(400, 'give either preset or bodies')
 
 
+def body_values(bodies: list[Body]) -> list[BodyValues]:
+    return [BodyValues(**asdict(body)) for body in bodies]
+
+
+def finite(*values: NDArray[np.float64]) -> None:
+    # bodies that start on top of each other, or extreme values, give nan, which json can't carry
+    if not all(np.isfinite(array).all() for array in values):
+        raise HTTPException(422, 'the integration broke down: some values are not finite')
+
+
 def sampled_positions(trajectory: Trajectory) -> SampledPositions:
     # bodies first, so each body's track is one list the frontend can draw as it is
     samples, bodies, _ = trajectory.positions.shape
@@ -234,7 +276,7 @@ def derive(request: DeriveRequest) -> Derivation:
     seconds = time.perf_counter() - start
     window = run(bodies, sampling_window(params.keystream))
     return Derivation(
-        bodies=[BodyValues(**asdict(body)) for body in bodies],
+        bodies=body_values(bodies),
         trajectory=sampled_positions(window),
         keystream=keystream_from_run(window, params.keystream).hex(),
         extractor=params.keystream.extractor,
@@ -250,17 +292,41 @@ def twin_run(request: RunRequest) -> TwinRun:
     nudged_bodies = perturb(bodies, NUDGED_BODY, NUDGED_FIELD, request.nudge)
     original, nudged = run_twins(bodies, nudged_bodies, TWIN_RUN)
     separation = phase_space_separation(original, nudged)
-    # bodies that start on top of each other, or extreme values, give nan, which json can't carry
-    returned = (original.positions, nudged.positions, separation)
-    if not all(np.isfinite(values).all() for values in returned):
-        raise HTTPException(422, 'the integration broke down: some values are not finite')
+    finite(original.positions, nudged.positions, separation)
     return TwinRun(
-        bodies=[BodyValues(**asdict(body)) for body in bodies],
-        nudge=Nudge(body=NUDGED_BODY + 1, field=NUDGED_FIELD, amount=request.nudge),
+        bodies=body_values(bodies),
+        nudge=Nudge(body_index=NUDGED_BODY, field=NUDGED_FIELD, amount=request.nudge),
         original=sampled_positions(original),
         nudged=sampled_positions(nudged),
         separation=separation.tolist(),
     )
+
+
+@app.get('/api/systems')
+def starting_systems() -> list[StartingSystem]:
+    params = DEFAULT_PARAMS
+    named = {name: preset() for name, preset in PRESETS.items()}
+    for seed_name, seed in DEMO_SEEDS.items():
+        for nonce_name, nonce in DEMO_NONCES.items():
+            bodies = derive_bodies(seed, nonce, params.seeding, params.keystream)
+            named[f'{seed_name}, {nonce_name}'] = bodies
+    return [StartingSystem(name=name, system=body_values(bodies)) for name, bodies in named.items()]
+
+
+@app.post('/api/validate')
+def validate(request: SystemRequest) -> Validation:
+    params = DEFAULT_PARAMS
+    system = [Body(**body.model_dump()) for body in request.system]
+    try:
+        check_system(system, params.keystream)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    try:
+        trajectory, verdict = checked_public(system, params)
+    except Unkeyable as error:
+        raise HTTPException(422, str(error)) from None
+    finite(trajectory.positions)
+    return Validation(trajectory=sampled_positions(trajectory), verdict=Verdict(**asdict(verdict)))
 
 
 @app.post('/api/encrypt')
