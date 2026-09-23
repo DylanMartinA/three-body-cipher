@@ -49,7 +49,7 @@ def keyed_encrypt(
     return FORMAT_TAG + message_nonce + public + body
 
 
-def keyed_decrypt(secret: bytes, ciphertext: bytes, params: PublicParams) -> bytes:
+def read_header(ciphertext: bytes) -> tuple[bytes, float, list[Body]]:
     if not ciphertext.startswith(FORMAT_TAG):
         raise ValueError('ciphertext does not start with the keyed format tag')
     if len(ciphertext) < HEADER_SIZE:
@@ -57,4 +57,9 @@ def keyed_decrypt(secret: bytes, ciphertext: bytes, params: PublicParams) -> byt
     nonce = ciphertext[len(FORMAT_TAG) : len(FORMAT_TAG) + NONCE_SIZE]
     spread, *values = PUBLIC_VALUES.unpack_from(ciphertext, len(FORMAT_TAG) + NONCE_SIZE)
     system = [Body(*body) for body in itertools.batched(values, len(fields(Body)), strict=True)]
+    return nonce, spread, system
+
+
+def keyed_decrypt(secret: bytes, ciphertext: bytes, params: PublicParams) -> bytes:
+    nonce, spread, system = read_header(ciphertext)
     return keyed_xor(secret, nonce, system, spread, ciphertext[HEADER_SIZE:], params)

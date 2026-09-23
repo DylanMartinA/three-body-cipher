@@ -19,6 +19,7 @@ from threebody.keyed import (
     derive_keyed,
     public_run,
 )
+from threebody.keyed_cipher import keyed_decrypt, keyed_encrypt, read_header
 from threebody.keystream import Extractor, bits_per_sample, keystream_from_run, sampling_window
 from threebody.presets import DEMO_NONCES, DEMO_SEEDS, PRESETS
 from threebody.seeding import (
@@ -105,12 +106,27 @@ class SystemRequest(Strict):
     system: list[BodyValues] = Field(min_length=3, max_length=3)
 
 
-class KeyedDeriveRequest(SystemRequest):
+class KeyedRequest(SystemRequest):
     # 32 bytes as hex
     secret: str
     spread: float = DEFAULT_SPREAD
+
+
+class KeyedDeriveRequest(KeyedRequest):
     # 16 bytes as hex
     nonce: str
+
+
+class KeyedEncryptRequest(KeyedRequest):
+    # to match a keyed orbit already derived; left out, a fresh one is drawn
+    nonce: str | None = None
+    message: str
+
+
+class KeyedDecryptRequest(Strict):
+    # the nonce, spread and public system are in the ciphertext's header
+    secret: str
+    ciphertext: str
 
 
 class SampledPositions(BaseModel):
@@ -181,7 +197,8 @@ class KeyedDerivation(BaseModel):
 
 
 class Sealed(BaseModel):
-    # hex of the nonce, then the message xored with the keystream
+    # hex of the nonce, or the keyed cipher's whole header, then the message xored with the
+    # keystream
     ciphertext: str
 
 
@@ -190,6 +207,13 @@ class Opened(BaseModel):
     # true when the bytes aren't utf-8, as a wrong seed almost always gives, and plaintext is
     # their hex
     hex: bool
+
+
+class KeyedOpened(Opened):
+    # from the ciphertext's header, so the app can show the orbits it came from
+    system: list[BodyValues]
+    spread: float
+    nonce: str
 
 
 @app.exception_handler(RequestValidationError)
@@ -412,3 +436,39 @@ def decrypt_message(request: DecryptRequest) -> Opened:
         return Opened(plaintext=plaintext.decode(), hex=False)
     except UnicodeDecodeError:
         return Opened(plaintext=plaintext.hex(), hex=True)
+
+
+@app.post('/api/keyed/encrypt')
+def keyed_encrypt_message(request: KeyedEncryptRequest) -> Sealed:
+    secret = fixed_hex(request.secret, SEED_SIZE, 'secret key')
+    nonce = None if request.nonce is None else fixed_hex(request.nonce, NONCE_SIZE, 'nonce')
+    system = [Body(**body.model_dump()) for body in request.system]
+    try:
+        plaintext = request.message.encode()
+    except UnicodeEncodeError:
+        raise HTTPException(400, 'message is not valid unicode text') from None
+    try:
+        ciphertext = keyed_encrypt(
+            secret, system, request.spread, plaintext, DEFAULT_PARAMS, nonce=nonce
+        )
+    except ValueError as error:
+        raise refused(error) from None
+    return Sealed(ciphertext=ciphertext.hex())
+
+
+@app.post('/api/keyed/decrypt')
+def keyed_decrypt_message(request: KeyedDecryptRequest) -> KeyedOpened:
+    secret = fixed_hex(request.secret, SEED_SIZE, 'secret key')
+    ciphertext = from_hex(request.ciphertext, 'ciphertext')
+    try:
+        nonce, spread, system = read_header(ciphertext)
+        plaintext = keyed_decrypt(secret, ciphertext, DEFAULT_PARAMS)
+    except ValueError as error:
+        raise refused(error) from None
+    try:
+        text, is_hex = plaintext.decode(), False
+    except UnicodeDecodeError:
+        text, is_hex = plaintext.hex(), True
+    return KeyedOpened(
+        plaintext=text, hex=is_hex, system=body_values(system), spread=spread, nonce=nonce.hex()
+    )
