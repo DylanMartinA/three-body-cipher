@@ -2,22 +2,20 @@ import itertools
 import math
 from collections import Counter
 from dataclasses import dataclass, replace
-from typing import Literal
 
 import numpy as np
-from numpy.typing import NDArray
 
 from threebody.config_files import PublicParams
 from threebody.encounters import MIN_DISTANCE, escape_flags
-from threebody.keystream import KeystreamConfig, quantize, sampling_window, state_vectors
+from threebody.keystream import KeystreamConfig, sampling_window
 from threebody.seeding import (
     MOTION_FIELDS,
     NONCE_SIZE,
     SEED_SIZE,
     Rejection,
-    checked_window,
     energy_drifts,
     internal_energy,
+    rejection,
     scale,
     shake_units,
     to_center_of_mass_frame,
@@ -29,8 +27,13 @@ KEYED_DOMAIN = b'threebody keyed offsets v1'
 # about 3 s a run here, and about 3x the most steps any of 952 seed candidates took; a public
 # system can put two bodies close enough to take hours without ever stalling
 MAX_STEPS = 1_000_000
-
-KeyedRejection = Rejection | Literal['unseparated']
+# from 1e-7 up, scripts/keyed_spreads.py found no value at the first sample within 2**-32 of the
+# public run's, where the raw extractor's low bits would still follow it; the offsets also span
+# about 213 bits by phase space volume, far too many to search
+MIN_SPREAD = 1e-7
+# about 253 bits by the same count, and in 86% of the measured runs the keyed orbit parted
+# visibly from the public one during the window, not before it
+DEFAULT_SPREAD = 1e-6
 
 
 def offset_units(secret: bytes, nonce: bytes, counter: int, count: int) -> list[float]:
@@ -75,11 +78,11 @@ class Verdict:
 def check_spread(spread: float, keystream: KeystreamConfig) -> None:
     bits = keystream.fraction_bits
     # offsets under one quantization step can leave the first samples on the public run's
-    step, limit = 2.0**-bits, 2.0 ** (63 - bits)
-    if not step <= spread < limit:
+    lowest, limit = max(MIN_SPREAD, 2.0**-bits), 2.0 ** (63 - bits)
+    if not lowest <= spread < limit:
         raise ValueError(
-            f'spread must be at least 2**-{bits}, the quantization step, '
-            f'and under 2**{63 - bits}, the largest value it holds'
+            f'spread must be at least {lowest:.3g} and under 2**{63 - bits}, '
+            'the largest value the quantization holds'
         )
 
 
@@ -104,6 +107,7 @@ def check_apart(system: list[Body]) -> None:
 
 
 def checked_public(system: list[Body], params: PublicParams) -> tuple[Trajectory, Verdict]:
+    check_system(system, params.keystream)
     check_apart(system)
     # recentered, since that is the keyed orbit with every offset at zero
     bodies = to_center_of_mass_frame(system)
@@ -132,41 +136,26 @@ def checked_public(system: list[Body], params: PublicParams) -> tuple[Trajectory
     return trajectory, Verdict(None)
 
 
-def public_states(system: list[Body], keystream: KeystreamConfig) -> NDArray[np.int64]:
+def public_run(system: list[Body], keystream: KeystreamConfig) -> Trajectory:
     # recentered, since that is the keyed orbit with every offset at zero
     try:
-        trajectory = run(
-            to_center_of_mass_frame(system), sampling_window(keystream), max_steps=MAX_STEPS
-        )
+        return run(to_center_of_mass_frame(system), sampling_window(keystream), max_steps=MAX_STEPS)
     except IntegrationStalled as error:
         raise Unkeyable(f'the public system has no run to key against: {error}') from None
-    return quantize(state_vectors(trajectory), keystream)
-
-
-def keyed_rejection(
-    bodies: list[Body], public: NDArray[np.int64], params: PublicParams
-) -> KeyedRejection | None:
-    checked = checked_window(bodies, params.seeding, params.keystream, MAX_STEPS)
-    if not isinstance(checked, Trajectory):
-        return checked
-    # a sample that quantizes the same as the public run gives its block of keystream to
-    # anyone who runs the public system
-    if (quantize(state_vectors(checked), params.keystream) == public).all(axis=1).any():
-        return 'unseparated'
-    return None
 
 
 def derive_keyed(
     secret: bytes, nonce: bytes, system: list[Body], spread: float, params: PublicParams
-) -> tuple[list[Body], list[KeyedRejection]]:
+) -> tuple[list[Body], list[Rejection]]:
     check_spread(spread, params.keystream)
     check_system(system, params.keystream)
     check_apart(system)
-    public = public_states(system, params.keystream)
-    rejections: list[KeyedRejection] = []
+    # a public system that takes the step limit would put every candidate near it through it too
+    public_run(system, params.keystream)
+    rejections: list[Rejection] = []
     for counter in range(params.seeding.max_attempts):
         bodies = to_center_of_mass_frame(keyed_candidate(secret, nonce, system, spread, counter))
-        reason = keyed_rejection(bodies, public, params)
+        reason = rejection(bodies, params.seeding, params.keystream, MAX_STEPS)
         if reason is None:
             return bodies, rejections
         rejections.append(reason)

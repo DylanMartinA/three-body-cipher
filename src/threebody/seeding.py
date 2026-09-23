@@ -154,9 +154,12 @@ def window_rejection(
 
 
 def rejection(
-    bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig
+    bodies: list[Body],
+    seeding: SeedingConfig,
+    keystream: KeystreamConfig,
+    max_steps: int | None = None,
 ) -> Rejection | None:
-    checked = checked_window(bodies, seeding, keystream)
+    checked = checked_window(bodies, seeding, keystream, max_steps)
     return None if isinstance(checked, Trajectory) else checked
 
 

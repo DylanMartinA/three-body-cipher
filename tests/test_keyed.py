@@ -5,27 +5,27 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
-from numpy.typing import NDArray
 
 from threebody.chaos import perturb
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keyed import (
     KEYED_DOMAIN,
-    KeyedRejection,
+    MAX_STEPS,
     check_spread,
     check_system,
     derive_keyed,
     keyed_candidate,
-    keyed_rejection,
     offset_units,
-    public_states,
+    public_run,
 )
-from threebody.keystream import quantize, sampling_window, state_vectors
+from threebody.keystream import sampling_window
 from threebody.presets import DEMO_NONCES, DEMO_SEEDS, drifting_orbit, figure_eight, pythagorean
 from threebody.seeding import (
     MOTION_FIELDS,
     NONCE_SIZE,
+    Rejection,
     derive_bodies,
+    rejection,
     scale,
     to_center_of_mass_frame,
     unit_floats,
@@ -58,14 +58,9 @@ SYSTEMS = {
 
 
 @functools.cache
-def public(name: str) -> NDArray[np.int64]:
-    return public_states(SYSTEMS[name](), DEFAULT_PARAMS.keystream)
-
-
-@functools.cache
 def derived(
     name: str, spread: float, secret: bytes = SECRET, nonce: bytes = NONCE
-) -> tuple[tuple[Body, ...], tuple[KeyedRejection, ...]]:
+) -> tuple[tuple[Body, ...], tuple[Rejection, ...]]:
     bodies, rejections = derive_keyed(secret, nonce, SYSTEMS[name](), spread, DEFAULT_PARAMS)
     return tuple(bodies), tuple(rejections)
 
@@ -161,42 +156,24 @@ def test_derived_orbit_stays_near_the_recentered_public_system() -> None:
     ('name', 'spread', 'counter', 'reason'),
     [
         ('unbound', SPREAD, 0, 'unbound'),
-        # the middle body starts where the other two pulls cancel, and offsets this small leave
-        # it so little acceleration that ias15 stalls at t = 2e-13
-        ('figure eight', 1e-12, 1, 'stall'),
-        ('drifting', 1e-9, 1, 'drift'),
-        ('demo', 1e-9, 3, 'escape'),
+        # ias15 wants a step under the stall guard's at t = 16.6
+        ('drifting', 1e-7, 6, 'stall'),
+        ('drifting', 1e-5, 0, 'drift'),
+        ('demo', 1e-7, 1, 'escape'),
         ('demo', 1e-6, 4, 'leaving'),
     ],
 )
 def test_keyed_candidates_go_through_the_seeded_checks(
-    name: str, spread: float, counter: int, reason: KeyedRejection
+    name: str, spread: float, counter: int, reason: Rejection
 ) -> None:
     bodies = candidate(name, spread, counter)
-    assert keyed_rejection(bodies, public(name), DEFAULT_PARAMS) == reason
-
-
-def test_rejects_a_candidate_on_the_public_run_itself() -> None:
-    bodies = to_center_of_mass_frame(demo_system())
-    assert keyed_rejection(bodies, public('demo'), DEFAULT_PARAMS) == 'unseparated'
-
-
-def test_rejects_a_candidate_matching_the_public_run_at_one_sample() -> None:
-    bodies = candidate('demo', SPREAD, 0)
-    assert keyed_rejection(bodies, public('demo'), DEFAULT_PARAMS) is None
-    keyed_states = quantize(
-        state_vectors(run(bodies, sampling_window(DEFAULT_PARAMS.keystream))),
-        DEFAULT_PARAMS.keystream,
-    )
-    one_match = public('demo').copy()
-    one_match[250] = keyed_states[250]
-    assert keyed_rejection(bodies, one_match, DEFAULT_PARAMS) == 'unseparated'
+    assert rejection(bodies, DEFAULT_PARAMS.seeding, DEFAULT_PARAMS.keystream, MAX_STEPS) == reason
 
 
 def test_derivation_moves_to_the_next_counter_and_records_each_rejection() -> None:
-    bodies, rejections = derived('drifting', 1e-9)
-    assert rejections == ('escape', 'drift', 'escape')
-    assert list(bodies) == candidate('drifting', 1e-9, 3)
+    bodies, rejections = derived('drifting', 1e-5)
+    assert rejections == ('drift', 'escape', 'escape', 'escape', 'escape', 'escape', 'escape')
+    assert list(bodies) == candidate('drifting', 1e-5, 7)
 
 
 def test_a_system_that_cannot_be_keyed_names_the_most_common_rejection() -> None:
@@ -205,7 +182,7 @@ def test_a_system_that_cannot_be_keyed_names_the_most_common_rejection() -> None
         DEFAULT_PARAMS, seeding=replace(DEFAULT_PARAMS.seeding, max_attempts=3)
     )
     with pytest.raises(ValueError) as error:
-        derive_keyed(SECRET, NONCE, drifting_orbit(), 1e-9, three_attempts)
+        derive_keyed(SECRET, NONCE, drifting_orbit(), 1e-5, three_attempts)
     message = str(error.value)
     assert message == (
         'no acceptable keyed orbit in 3 attempts, the most common rejection was escape (2)'
@@ -227,26 +204,24 @@ def test_a_public_system_that_stalls_cannot_be_keyed() -> None:
 
 @pytest.mark.parametrize(
     'spread',
-    [0.0, -SPREAD, 2.0**-41, 1e-13, 2.0**23, 1e300, math.nan, math.inf, -math.inf],
+    [0.0, -SPREAD, 2.0**-40, 1e-7 * (1 - 2.0**-53), 2.0**23, 1e300, math.nan, math.inf, -math.inf],
 )
-def test_refuses_a_spread_the_quantization_cannot_resolve_or_hold(spread: float) -> None:
-    with pytest.raises(
-        ValueError, match='spread must be at least 2\\*\\*-40, .* and under 2\\*\\*23'
-    ):
+def test_refuses_a_spread_too_small_to_hide_the_offsets_or_too_big_to_quantize(
+    spread: float,
+) -> None:
+    with pytest.raises(ValueError, match='spread must be at least 1e-07 and under 2\\*\\*23'):
         check_spread(spread, DEFAULT_PARAMS.keystream)
 
 
-@pytest.mark.parametrize('spread', [2.0**-40, 2.0**23 * (1 - 2.0**-53)])
-def test_accepts_a_spread_from_one_quantization_step_to_just_under_the_range(
-    spread: float,
-) -> None:
+@pytest.mark.parametrize('spread', [1e-7, 2.0**23 * (1 - 2.0**-53)])
+def test_accepts_a_spread_from_the_minimum_to_just_under_the_range(spread: float) -> None:
     check_spread(spread, DEFAULT_PARAMS.keystream)
 
 
-def test_the_spread_range_follows_the_fraction_bits() -> None:
+def test_the_spread_range_follows_the_fraction_bits_once_a_step_is_over_the_minimum() -> None:
     coarse = replace(DEFAULT_PARAMS.keystream, fraction_bits=20)
     check_spread(2.0**-20, coarse)
-    with pytest.raises(ValueError, match='at least 2\\*\\*-20, .* under 2\\*\\*43'):
+    with pytest.raises(ValueError, match='at least 9.54e-07 and under 2\\*\\*43'):
         check_spread(2.0**-21, coarse)
 
 
@@ -277,12 +252,10 @@ def test_derive_checks_the_public_system_before_running_anything() -> None:
         derive_keyed(SECRET, NONCE, system, SPREAD, DEFAULT_PARAMS)
 
 
-def test_public_states_come_from_the_recentered_public_system() -> None:
-    keystream = DEFAULT_PARAMS.keystream
-    window = sampling_window(keystream)
+def test_the_public_run_is_the_recentered_public_system() -> None:
+    window = sampling_window(DEFAULT_PARAMS.keystream)
     shifted = [replace(body, x=body.x + 3.0, vy=body.vy - 0.5) for body in demo_system()]
-    recentered = quantize(state_vectors(run(to_center_of_mass_frame(shifted), window)), keystream)
-    as_given = quantize(state_vectors(run(shifted, window)), keystream)
-    states = public_states(shifted, keystream)
-    assert np.array_equal(states, recentered)
-    assert not np.array_equal(states, as_given)
+    recentered = run(to_center_of_mass_frame(shifted), window)
+    public = public_run(shifted, DEFAULT_PARAMS.keystream)
+    assert np.array_equal(public.positions, recentered.positions)
+    assert not np.array_equal(public.positions, run(shifted, window).positions)

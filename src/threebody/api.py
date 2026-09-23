@@ -12,7 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from threebody.chaos import BodyField, perturb, phase_space_separation, run_twins
 from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
-from threebody.keyed import Unkeyable, check_system, checked_public
+from threebody.keyed import (
+    DEFAULT_SPREAD,
+    Unkeyable,
+    checked_public,
+    derive_keyed,
+    public_run,
+)
 from threebody.keystream import Extractor, bits_per_sample, keystream_from_run, sampling_window
 from threebody.presets import DEMO_NONCES, DEMO_SEEDS, PRESETS
 from threebody.seeding import (
@@ -99,6 +105,14 @@ class SystemRequest(Strict):
     system: list[BodyValues] = Field(min_length=3, max_length=3)
 
 
+class KeyedDeriveRequest(SystemRequest):
+    # 32 bytes as hex
+    secret: str
+    spread: float = DEFAULT_SPREAD
+    # 16 bytes as hex
+    nonce: str
+
+
 class SampledPositions(BaseModel):
     times: list[float]
     # one flat list per body: x, y and z at each sample in turn
@@ -150,6 +164,20 @@ class Validation(BaseModel):
     # stall
     trajectory: SampledPositions
     verdict: Verdict
+
+
+class KeyedDerivation(BaseModel):
+    # both on the keystream's schedule, the public one recentered as keyed derivation runs it
+    public: SampledPositions
+    keyed: SampledPositions
+    # phase space distance between the two at each sample
+    separation: list[float]
+    keystream: str
+    extractor: Extractor
+    # sample i made keystream bytes i * bytes_per_sample up to the next sample's
+    bytes_per_sample: int
+    rejections: list[Rejection]
+    derive_seconds: float
 
 
 class Sealed(BaseModel):
@@ -230,6 +258,11 @@ def requested_bodies(request: RunRequest) -> list[Body]:
     if request.bodies is not None and request.preset is None:
         return [Body(**body.model_dump()) for body in request.bodies]
     raise HTTPException(400, 'give either preset or bodies')
+
+
+def refused(error: ValueError) -> HTTPException:
+    # a system the physics can't serve, as opposed to a request that is malformed
+    return HTTPException(422 if isinstance(error, Unkeyable) else 400, str(error))
 
 
 def body_values(bodies: list[Body]) -> list[BodyValues]:
@@ -318,15 +351,38 @@ def validate(request: SystemRequest) -> Validation:
     params = DEFAULT_PARAMS
     system = [Body(**body.model_dump()) for body in request.system]
     try:
-        check_system(system, params.keystream)
-    except ValueError as error:
-        raise HTTPException(400, str(error)) from None
-    try:
         trajectory, verdict = checked_public(system, params)
-    except Unkeyable as error:
-        raise HTTPException(422, str(error)) from None
+    except ValueError as error:
+        raise refused(error) from None
     finite(trajectory.positions)
     return Validation(trajectory=sampled_positions(trajectory), verdict=Verdict(**asdict(verdict)))
+
+
+@app.post('/api/keyed/derive')
+def keyed_derive(request: KeyedDeriveRequest) -> KeyedDerivation:
+    params = DEFAULT_PARAMS
+    secret = fixed_hex(request.secret, SEED_SIZE, 'secret key')
+    nonce = fixed_hex(request.nonce, NONCE_SIZE, 'nonce')
+    system = [Body(**body.model_dump()) for body in request.system]
+    start = time.perf_counter()
+    try:
+        bodies, rejections = derive_keyed(secret, nonce, system, request.spread, params)
+    except ValueError as error:
+        raise refused(error) from None
+    seconds = time.perf_counter() - start
+    # derive_keyed has already run the public system to the end
+    public = public_run(system, params.keystream)
+    keyed = run(bodies, sampling_window(params.keystream))
+    return KeyedDerivation(
+        public=sampled_positions(public),
+        keyed=sampled_positions(keyed),
+        separation=phase_space_separation(public, keyed).tolist(),
+        keystream=keystream_from_run(keyed, params.keystream).hex(),
+        extractor=params.keystream.extractor,
+        bytes_per_sample=bits_per_sample(params.keystream) // 8,
+        rejections=rejections,
+        derive_seconds=seconds,
+    )
 
 
 @app.post('/api/encrypt')
