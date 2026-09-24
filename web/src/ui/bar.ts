@@ -1,4 +1,4 @@
-import { type Playback, sampleIndex, seek, togglePlaying } from './playback'
+import { type Playback, seek, togglePlaying } from './playback'
 
 export type Bar = { toggle: HTMLButtonElement; slider: HTMLInputElement; time: HTMLElement }
 
@@ -20,7 +20,8 @@ export function createBar(
   slider.className = 'slider'
   slider.min = '0'
   slider.max = '0'
-  slider.step = '1'
+  // the api's sample interval, so the arrow keys move a sample at a time
+  slider.step = '0.1'
   slider.disabled = true
   slider.setAttribute('aria-label', 'Time')
   slider.addEventListener('input', () => seek(playback, slider.valueAsNumber))
@@ -47,11 +48,11 @@ export function createBar(
 }
 
 export function showPlayback(bar: Bar, playback: Playback): void {
-  const index = sampleIndex(playback)
   bar.toggle.disabled = false
   bar.toggle.textContent = playback.playing ? 'Pause' : 'Play'
   bar.slider.disabled = false
-  bar.slider.max = String(playback.times.length - 1)
-  bar.slider.value = String(index)
-  bar.time.textContent = `t = ${playback.times[index].toFixed(1)}`
+  bar.slider.min = String(playback.times[0])
+  bar.slider.max = String(playback.times[playback.times.length - 1])
+  bar.slider.value = String(playback.time)
+  bar.time.textContent = `t = ${playback.time.toFixed(1)}`
 }

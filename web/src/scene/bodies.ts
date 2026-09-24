@@ -42,11 +42,11 @@ export function createBodies(
   })
 }
 
-// trails run from the first sample up to this one
-export function placeBodies(bodies: BodyMeshes[], sampleIndex: number): void {
+// trails run from the first step up to this one
+export function placeBodies(bodies: BodyMeshes[], stepIndex: number): void {
   for (const { sphere, trail, track } of bodies) {
-    sphere.position.fromArray(track, 3 * sampleIndex)
-    trail.geometry.setDrawRange(0, sampleIndex + 1)
+    sphere.position.fromArray(track, 3 * stepIndex)
+    trail.geometry.setDrawRange(0, stepIndex + 1)
   }
 }
 

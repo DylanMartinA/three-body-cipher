@@ -1,31 +1,30 @@
-// a whole number of display frames per sample at 60 and 120 Hz, so samples step evenly;
-// 3 time units a second at the api's 0.1 per sample
-export const SAMPLES_PER_SECOND = 30
+// the pace the samples used to play at, 30 of the api's 0.1 apart a second
+export const TIME_PER_SECOND = 3
 
 export type Playback = {
+  // the recorded steps' times
   times: number[]
-  // in samples, fractional between frames
-  position: number
+  time: number
   playing: boolean
   // held while the slider is dragged, so playback doesn't pull the thumb away
   scrubbing: boolean
 }
 
 export function createPlayback(): Playback {
-  return { times: [], position: 0, playing: false, scrubbing: false }
+  return { times: [], time: 0, playing: false, scrubbing: false }
 }
 
 export function startPlayback(playback: Playback, times: number[]): void {
   playback.times = times
-  playback.position = 0
+  playback.time = times[0]
   playback.playing = true
 }
 
 export function advance(playback: Playback, seconds: number): void {
   if (!playback.playing || playback.scrubbing) return
-  const last = playback.times.length - 1
-  playback.position = Math.min(playback.position + seconds * SAMPLES_PER_SECOND, last)
-  if (playback.position === last) playback.playing = false
+  const end = playback.times[playback.times.length - 1]
+  playback.time = Math.min(playback.time + seconds * TIME_PER_SECOND, end)
+  if (playback.time === end) playback.playing = false
 }
 
 export function togglePlaying(playback: Playback): void {
@@ -33,14 +32,25 @@ export function togglePlaying(playback: Playback): void {
     playback.playing = false
     return
   }
-  if (sampleIndex(playback) === playback.times.length - 1) playback.position = 0
+  if (playback.time === playback.times[playback.times.length - 1]) {
+    playback.time = playback.times[0]
+  }
   playback.playing = true
 }
 
-export function seek(playback: Playback, index: number): void {
-  playback.position = index
+export function seek(playback: Playback, time: number): void {
+  playback.time = time
 }
 
-export function sampleIndex(playback: Playback): number {
-  return Math.floor(playback.position)
+// the latest step at or before the current time, so bodies are only ever where the run put them
+export function stepIndex(playback: Playback): number {
+  const { times, time } = playback
+  let low = 0
+  let high = times.length - 1
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2)
+    if (times[middle] <= time) low = middle
+    else high = middle - 1
+  }
+  return low
 }

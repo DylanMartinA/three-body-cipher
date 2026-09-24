@@ -9,6 +9,7 @@ const derivation: Derivation = {
     { mass: 0.504, x: 0.1354, y: 0.4381, z: -0.1, vx: 0.0227, vy: -0.0378, vz: 1.25 },
   ],
   trajectory: { times: [10], positions: [[0, 0, 0]] },
+  steps: { times: [10], positions: [[0, 0, 0]] },
   keystream: '',
   extractor: 'hashed',
   bytes_per_sample: 32,

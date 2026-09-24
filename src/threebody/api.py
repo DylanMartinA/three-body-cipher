@@ -17,7 +17,6 @@ from threebody.keyed import (
     Unkeyable,
     checked_public,
     derive_keyed,
-    public_run,
 )
 from threebody.keyed_cipher import keyed_decrypt, keyed_encrypt, read_header
 from threebody.keystream import Extractor, bits_per_sample, keystream_from_run, sampling_window
@@ -29,12 +28,15 @@ from threebody.seeding import (
     derive_bodies,
     derive_with_rejections,
 )
-from threebody.simulation import Body, IntegrationStalled, RunConfig, Trajectory, run
+from threebody.simulation import Body, IntegrationStalled, RunConfig, Steps, Trajectory, run
 
 KEY_FORMS = 'a key is either demo_seed and demo_nonce, or seed and nonce as hex'
 SEED_FORMS = 'a seed is either demo_seed or seed as hex'
 # long enough for the pythagorean escape at about t = 60, sampled as often as the keystream
 TWIN_RUN = RunConfig(duration=70.0, sample_interval=0.1)
+# a step is drawn once some body is this far from where the last drawn step had it, about a
+# tenth of a pixel at the starting framing, so only steps crowded closer than that are dropped
+DRAWN_MOVE = 1e-3
 # a velocity, as in the controls notebook, since nudging the figure eight's positions by 1e-14
 # stalls ias15 at t = 0
 NUDGED_BODY = 0
@@ -138,6 +140,8 @@ class SampledPositions(BaseModel):
 class Derivation(BaseModel):
     bodies: list[BodyValues]
     trajectory: SampledPositions
+    # every ias15 step of the same run from the first sample on, to draw
+    steps: SampledPositions
     keystream: str
     extractor: Extractor
     # sample i made keystream bytes i * bytes_per_sample up to the next sample's
@@ -179,6 +183,7 @@ class Validation(BaseModel):
     # the recentered system on the keystream's schedule, as keyed derivation runs it, up to any
     # stall
     trajectory: SampledPositions
+    steps: SampledPositions
     verdict: Verdict
 
 
@@ -186,6 +191,8 @@ class KeyedDerivation(BaseModel):
     # both on the keystream's schedule, the public one recentered as keyed derivation runs it
     public: SampledPositions
     keyed: SampledPositions
+    public_steps: SampledPositions
+    keyed_steps: SampledPositions
     # phase space distance between the two at each sample
     separation: list[float]
     keystream: str
@@ -299,11 +306,22 @@ def finite(*values: NDArray[np.float64]) -> None:
         raise HTTPException(422, 'the integration broke down: some values are not finite')
 
 
-def sampled_positions(trajectory: Trajectory) -> SampledPositions:
+def sampled_positions(trajectory: Trajectory | Steps) -> SampledPositions:
     # bodies first, so each body's track is one list the frontend can draw as it is
     samples, bodies, _ = trajectory.positions.shape
     tracks = trajectory.positions.transpose(1, 0, 2).reshape(bodies, 3 * samples)
     return SampledPositions(times=trajectory.times.tolist(), positions=tracks.tolist())
+
+
+def drawn_steps(trajectory: Trajectory) -> SampledPositions:
+    steps = trajectory.steps
+    flat = steps.positions.reshape(len(steps.times), -1)
+    last = len(steps.times) - 1
+    kept: list[int] = []
+    for index in range(len(steps.times)):
+        if not kept or index == last or np.abs(flat[index] - flat[kept[-1]]).max() >= DRAWN_MOVE:
+            kept.append(index)
+    return sampled_positions(Steps(times=steps.times[kept], positions=steps.positions[kept]))
 
 
 @app.get('/api/health')
@@ -331,10 +349,12 @@ def derive(request: DeriveRequest) -> Derivation:
         # every candidate rejected, which the default max_attempts makes vanishingly unlikely
         raise HTTPException(422, str(error)) from None
     seconds = time.perf_counter() - start
-    window = run(bodies, sampling_window(params.keystream))
+    # the accepted candidate again, recording its steps, which leaves its run as it was
+    window = run(bodies, sampling_window(params.keystream), record_steps=True)
     return Derivation(
         bodies=body_values(bodies),
         trajectory=sampled_positions(window),
+        steps=drawn_steps(window),
         keystream=keystream_from_run(window, params.keystream).hex(),
         extractor=params.keystream.extractor,
         bytes_per_sample=bits_per_sample(params.keystream) // 8,
@@ -379,7 +399,11 @@ def validate(request: SystemRequest) -> Validation:
     except ValueError as error:
         raise refused(error) from None
     finite(trajectory.positions)
-    return Validation(trajectory=sampled_positions(trajectory), verdict=Verdict(**asdict(verdict)))
+    return Validation(
+        trajectory=sampled_positions(trajectory),
+        steps=drawn_steps(trajectory),
+        verdict=Verdict(**asdict(verdict)),
+    )
 
 
 @app.post('/api/keyed/derive')
@@ -394,12 +418,15 @@ def keyed_derive(request: KeyedDeriveRequest) -> KeyedDerivation:
     except ValueError as error:
         raise refused(error) from None
     seconds = time.perf_counter() - start
-    # derive_keyed has already run the public system to the end
-    public = public_run(system, params.keystream)
-    keyed = run(bodies, sampling_window(params.keystream))
+    # both again, recording their steps; derive_keyed has already run the public system to the
+    # end
+    public, _ = checked_public(system, params)
+    keyed = run(bodies, sampling_window(params.keystream), record_steps=True)
     return KeyedDerivation(
         public=sampled_positions(public),
         keyed=sampled_positions(keyed),
+        public_steps=drawn_steps(public),
+        keyed_steps=drawn_steps(keyed),
         separation=phase_space_separation(public, keyed).tolist(),
         keystream=keystream_from_run(keyed, params.keystream).hex(),
         extractor=params.keystream.extractor,

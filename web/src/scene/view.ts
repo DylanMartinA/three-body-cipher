@@ -65,8 +65,8 @@ export function showOrbit(view: OrbitView, masses: number[], tracks: number[][])
   resetCamera(view)
 }
 
-export function showSample(view: OrbitView, sampleIndex: number): void {
-  placeBodies(view.bodies, sampleIndex)
+export function showStep(view: OrbitView, stepIndex: number): void {
+  placeBodies(view.bodies, stepIndex)
 }
 
 export function resetCamera(view: OrbitView): void {

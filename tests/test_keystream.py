@@ -260,3 +260,14 @@ def test_seeded_keystream_matches_the_golden_bytes() -> None:
     hashed, raw = seeded_keystreams(32)
     assert hashed.hex() == GOLDEN_FIRST_32['hashed']
     assert raw.hex() == GOLDEN_FIRST_32['raw']
+
+
+def test_recording_steps_leaves_the_golden_bytes_and_the_whole_keystream_as_they_were() -> None:
+    bodies = derive_bodies(GOLDEN_SEED, GOLDEN_NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
+    recorded = run(bodies, sampling_window(DEFAULT_KEYSTREAM), record_steps=True)
+    assert len(recorded.steps.times) > len(recorded.times)
+    for extractor in ('hashed', 'raw'):
+        config = replace(DEFAULT_KEYSTREAM, extractor=extractor)
+        stream = keystream_from_run(recorded, config)
+        assert stream[:32].hex() == GOLDEN_FIRST_32[extractor]
+        assert stream == keystream(bodies, config, capacity(config))

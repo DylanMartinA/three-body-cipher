@@ -113,7 +113,9 @@ def checked_public(system: list[Body], params: PublicParams) -> tuple[Trajectory
     bodies = to_center_of_mass_frame(system)
     stall = None
     try:
-        trajectory = run(bodies, sampling_window(params.keystream), max_steps=MAX_STEPS)
+        trajectory = run(
+            bodies, sampling_window(params.keystream), max_steps=MAX_STEPS, record_steps=True
+        )
     except IntegrationStalled as error:
         trajectory, stall = error.samples, Verdict('stall', time=error.time)
     # in the order checked_window takes them, but run even when unbound, to show what it does

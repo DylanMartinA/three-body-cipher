@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
-  SAMPLES_PER_SECOND,
+  TIME_PER_SECOND,
   advance,
   createPlayback,
-  sampleIndex,
   seek,
   startPlayback,
+  stepIndex,
   togglePlaying,
 } from '../playback'
 
-const times = Array.from({ length: 101 }, (_, index) => index / 10)
+// uneven, as integrator steps are, crowding where a close pass would be
+const times = [10, 10.4, 11, 11.01, 11.02, 11.5, 13, 20]
 
 function started() {
   const playback = createPlayback()
@@ -18,37 +19,35 @@ function started() {
 }
 
 describe('playback', () => {
-  it('starts playing from the first sample', () => {
+  it('starts playing from the first step', () => {
     const playback = started()
     expect(playback.playing).toBe(true)
-    expect(sampleIndex(playback)).toBe(0)
+    expect(playback.time).toBe(10)
+    expect(stepIndex(playback)).toBe(0)
   })
 
-  it('advances by the playback rate', () => {
+  it('advances time smoothly at the playback rate', () => {
     const playback = started()
-    advance(playback, 1)
-    expect(sampleIndex(playback)).toBe(SAMPLES_PER_SECOND)
+    advance(playback, 0.1)
+    expect(playback.time).toBeCloseTo(10 + 0.1 * TIME_PER_SECOND)
+    advance(playback, 0.1)
+    expect(playback.time).toBeCloseTo(10 + 0.2 * TIME_PER_SECOND)
   })
 
-  it('holds a sample until the next one is due', () => {
-    const playback = started()
-    advance(playback, 0.9 / SAMPLES_PER_SECOND)
-    expect(sampleIndex(playback)).toBe(0)
-  })
-
-  it('stops on the last sample', () => {
+  it('stops at the last step', () => {
     const playback = started()
     advance(playback, 60)
-    expect(sampleIndex(playback)).toBe(100)
+    expect(playback.time).toBe(20)
+    expect(stepIndex(playback)).toBe(times.length - 1)
     expect(playback.playing).toBe(false)
   })
 
-  it('stays on the current frame while paused', () => {
+  it('stays put while paused', () => {
     const playback = started()
-    advance(playback, 1)
+    advance(playback, 0.5)
     togglePlaying(playback)
     advance(playback, 1)
-    expect(sampleIndex(playback)).toBe(SAMPLES_PER_SECOND)
+    expect(playback.time).toBeCloseTo(10 + 0.5 * TIME_PER_SECOND)
     expect(playback.playing).toBe(false)
   })
 
@@ -57,22 +56,39 @@ describe('playback', () => {
     advance(playback, 60)
     togglePlaying(playback)
     expect(playback.playing).toBe(true)
-    expect(sampleIndex(playback)).toBe(0)
+    expect(playback.time).toBe(10)
   })
 
   it('carries on from wherever it is sought to', () => {
     const playback = started()
-    seek(playback, 50)
+    seek(playback, 12)
     advance(playback, 1)
-    expect(sampleIndex(playback)).toBe(50 + SAMPLES_PER_SECOND)
+    expect(playback.time).toBeCloseTo(12 + TIME_PER_SECOND)
   })
 
   it('holds still while scrubbing', () => {
     const playback = started()
     playback.scrubbing = true
-    seek(playback, 40)
+    seek(playback, 11.2)
     advance(playback, 1)
-    expect(sampleIndex(playback)).toBe(40)
+    expect(playback.time).toBe(11.2)
     expect(playback.playing).toBe(true)
+  })
+})
+
+describe('stepIndex', () => {
+  it.each([
+    [10, 0],
+    [10.39, 0],
+    [10.4, 1],
+    [11.015, 3],
+    [11.02, 4],
+    [12.9, 5],
+    [19.99, 6],
+    [20, 7],
+  ])('at t = %f is the latest step at or before it, step %i', (time, index) => {
+    const playback = started()
+    seek(playback, time)
+    expect(stepIndex(playback)).toBe(index)
   })
 })

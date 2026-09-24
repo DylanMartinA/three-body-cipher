@@ -293,3 +293,40 @@ def test_energy_is_conserved_over_a_run() -> None:
     trajectory = run(BODIES, RunConfig(duration=100.0, sample_interval=0.1))
     # measured max about 5e-8, picked up at pericenters of the tight pair (bodies 2 and 3)
     assert relative_energy_error(trajectory).max() < 1e-6
+
+
+def test_recording_steps_leaves_the_run_bit_for_bit_as_it_was() -> None:
+    plain = run(pythagorean(), WINDOW)
+    recorded = run(pythagorean(), WINDOW, record_steps=True)
+    for name in ('times', 'positions', 'velocities', 'energies'):
+        np.testing.assert_array_equal(getattr(recorded, name), getattr(plain, name))
+    assert len(plain.steps.times) == 0
+
+
+def test_steps_run_from_the_first_sample_to_the_last_through_every_sample() -> None:
+    recorded = run(pythagorean(), WINDOW, record_steps=True)
+    steps = recorded.steps
+    assert (steps.times[0], steps.times[-1]) == (recorded.times[0], recorded.times[-1])
+    assert np.all(np.diff(steps.times) > 0)
+    at_samples = np.searchsorted(steps.times, recorded.times)
+    np.testing.assert_array_equal(steps.times[at_samples], recorded.times)
+    np.testing.assert_array_equal(steps.positions[at_samples], recorded.positions)
+
+
+def test_steps_hold_every_step_ias15_took_from_the_first_sample_on() -> None:
+    sim = build_simulation(pythagorean())
+    times = sample_times(WINDOW)
+    sim.integrate(times[0], exact_finish_time=1)
+    first = sim.steps_done
+    for target in times[1:]:
+        sim.integrate(target, exact_finish_time=1)
+    steps = run(pythagorean(), WINDOW, record_steps=True).steps
+    assert len(steps.times) == sim.steps_done - first + 1
+
+
+def test_a_stall_keeps_the_steps_up_to_where_it_stopped() -> None:
+    with pytest.raises(IntegrationStalled) as error:
+        run(STALLED_PASS, RunConfig(duration=1.0, sample_interval=0.1), record_steps=True)
+    steps = error.value.samples.steps
+    assert (steps.times[0], steps.times[-1]) == (0.0, error.value.time)
+    assert steps.positions.shape == (len(steps.times), 3, 3)

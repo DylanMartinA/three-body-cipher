@@ -2,6 +2,7 @@ import ast
 import functools
 import hashlib
 import inspect
+import itertools
 import json
 import logging
 import math
@@ -18,7 +19,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from numpy.typing import NDArray
 
-from threebody.api import KEY_FORMS, SEED_FORMS, TWIN_RUN, app
+from threebody.api import DRAWN_MOVE, KEY_FORMS, SEED_FORMS, TWIN_RUN, app
 from threebody.chaos import perturb, phase_space_separation
 from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
@@ -27,7 +28,7 @@ from threebody.keyed_cipher import FORMAT_TAG, HEADER_SIZE, keyed_decrypt, keyed
 from threebody.keystream import DEFAULT_KEYSTREAM, capacity, keystream_from_run, sampling_window
 from threebody.presets import DEMO_NONCES, DEMO_SEEDS, drifting_orbit, figure_eight, pythagorean
 from threebody.seeding import DEFAULT_SEEDING, NONCE_SIZE, derive_bodies, to_center_of_mass_frame
-from threebody.simulation import Body, first_samples, run
+from threebody.simulation import Body, Steps, first_samples, run
 
 NONCE = bytes(NONCE_SIZE)
 # derives in about 0.05 s with the defaults and NONCE
@@ -61,12 +62,28 @@ def secret_runs() -> list[str]:
     return [secret.hex()[start : start + 8] for secret in TEST_SECRETS for start in range(57)]
 
 
+def texts(value: Any) -> Iterator[str]:
+    # strings and keys only, since a float's digits can match a run of a secret's hex that
+    # happens to be all digits, and the orbits hold over a million of them
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield key
+            yield from texts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from texts(item)
+
+
 @pytest.fixture
 def client(caplog: pytest.LogCaptureFixture) -> Iterator[TestClient]:
     responses: list[str] = []
 
     def keep(response: httpx.Response) -> None:
-        responses.append(response.read().decode())
+        response.read()
+        # every response the api sends is json, errors included
+        responses.append('\n'.join(texts(response.json())))
 
     caplog.set_level(logging.DEBUG)
     with TestClient(app) as test_client:
@@ -94,6 +111,21 @@ def demo_system(seed_name: str, nonce_name: str) -> tuple[Body, ...]:
 
 def keyed_request(bodies: list[Body], **fields: Any) -> dict[str, Any]:
     return {'system': body_dicts(bodies), 'secret': SECRET.hex(), **fields}
+
+
+def assert_drawn_from(drawn: dict[str, Any], recorded: Steps) -> None:
+    # every drawn step is one the run took, from its first to its last
+    times = np.array(drawn['times'])
+    kept = np.searchsorted(recorded.times, times)
+    np.testing.assert_array_equal(recorded.times[kept], times)
+    np.testing.assert_array_equal(recorded.positions[kept], tracks(drawn['positions']))
+    assert (kept[0], kept[-1]) == (0, len(recorded.times) - 1)
+    # and a step is left out only while every body stays within DRAWN_MOVE of the last drawn one
+    for start, end in itertools.pairwise(kept):
+        offsets = np.abs(recorded.positions[start + 1 : end + 1] - recorded.positions[start])
+        moves = offsets.max(axis=(1, 2))
+        assert np.all(moves[:-1] < DRAWN_MOVE)
+        assert moves[-1] >= DRAWN_MOVE or end == kept[-1]
 
 
 def detail(response: httpx.Response, status: int) -> str:
@@ -762,3 +794,31 @@ def test_a_secret_key_sent_where_it_doesnt_belong_never_comes_back(client: TestC
     ]
     for path, request_body in requests:
         assert client.post(path, json=request_body).status_code == 400
+
+
+def test_derive_draws_every_step_of_the_run_the_keystream_comes_from(client: TestClient) -> None:
+    derived = client.post('/api/derive', json={'key': DEMO_KEY}).json()
+    bodies = [Body(**body) for body in derived['bodies']]
+    recorded = run(bodies, WINDOW, record_steps=True)
+    assert_drawn_from(derived['steps'], recorded.steps)
+    assert len(derived['steps']['times']) > 2 * len(derived['trajectory']['times'])
+
+
+def test_keyed_derive_draws_both_runs_and_thins_where_steps_crowd(client: TestClient) -> None:
+    derived = client.post(
+        '/api/keyed/derive', json=keyed_request(figure_eight(), nonce=NONCE.hex())
+    ).json()
+    bodies, _ = derive_keyed(SECRET, NONCE, figure_eight(), 1e-6, DEFAULT_PARAMS)
+    public = run(to_center_of_mass_frame(figure_eight()), WINDOW, record_steps=True)
+    keyed = run(bodies, WINDOW, record_steps=True)
+    assert_drawn_from(derived['public_steps'], public.steps)
+    assert_drawn_from(derived['keyed_steps'], keyed.steps)
+    # the figure eight's steps crowd to about 1e-5 apart
+    assert len(derived['public_steps']['times']) < len(public.steps.times) / 2
+
+
+def test_validate_draws_the_steps_up_to_a_stall(client: TestClient) -> None:
+    validated = client.post('/api/validate', json={'system': body_dicts(STALLING_CANDIDATE)}).json()
+    times = validated['steps']['times']
+    assert times[0] == 10.0
+    assert times[-1] == validated['verdict']['time'] > validated['trajectory']['times'][-1]

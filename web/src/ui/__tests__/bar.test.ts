@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { type Bar, createBar, showPlayback } from '../bar'
-import { type Playback, createPlayback, sampleIndex, startPlayback } from '../playback'
+import { type Playback, createPlayback, startPlayback } from '../playback'
 
 let playback: Playback
 let bar: Bar
@@ -14,7 +14,7 @@ beforeEach(() => {
 })
 
 function loaded() {
-  startPlayback(playback, [10, 10.1, 10.2, 10.3])
+  startPlayback(playback, [10, 10.04, 10.13, 10.3])
   showPlayback(bar, playback)
 }
 
@@ -40,11 +40,11 @@ describe('createBar', () => {
     expect(playback.playing).toBe(true)
   })
 
-  it('seeks with the slider', () => {
+  it('seeks to a time with the slider', () => {
     loaded()
-    bar.slider.value = '2'
+    bar.slider.value = '10.2'
     bar.slider.dispatchEvent(new Event('input'))
-    expect(sampleIndex(playback)).toBe(2)
+    expect(playback.time).toBe(10.2)
   })
 
   it('scrubs from pressing the slider until the pointer is released anywhere', () => {
@@ -57,13 +57,12 @@ describe('createBar', () => {
 })
 
 describe('showPlayback', () => {
-  it('shows the sample time and the slider position', () => {
+  it('shows the time and spans the slider from the first step to the last', () => {
     loaded()
-    playback.position = 2.5
+    playback.time = 10.2
     showPlayback(bar, playback)
     expect(bar.time.textContent).toBe('t = 10.2')
-    expect(bar.slider.max).toBe('3')
-    expect(bar.slider.value).toBe('2')
+    expect([bar.slider.min, bar.slider.max, bar.slider.value]).toEqual(['10', '10.3', '10.2'])
   })
 
   it('labels the toggle with what it will do', () => {

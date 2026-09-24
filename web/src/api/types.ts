@@ -30,7 +30,7 @@ export type BodyField = keyof BodyValues
 
 export type SampledPositions = {
   times: number[]
-  // one flat list per body: x, y and z at each sample in turn
+  // one flat list per body: x, y and z at each time in turn
   positions: number[][]
 }
 
@@ -43,6 +43,8 @@ export type DeriveRequest = { key: Key }
 export type Derivation = {
   bodies: BodyValues[]
   trajectory: SampledPositions
+  // every integrator step of the same run from the first sample on, to draw
+  steps: SampledPositions
   keystream: string
   extractor: Extractor
   // sample i made keystream bytes i * bytes_per_sample up to the next sample's

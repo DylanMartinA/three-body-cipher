@@ -1,5 +1,5 @@
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -34,11 +34,24 @@ class RunConfig:
 
 
 @dataclass(frozen=True)
+class Steps:
+    times: NDArray[np.float64]
+    # steps, bodies, xyz
+    positions: NDArray[np.float64]
+
+
+def no_steps() -> Steps:
+    return Steps(times=np.empty(0), positions=np.empty((0, 0, 3)))
+
+
+@dataclass(frozen=True)
 class Trajectory:
     times: NDArray[np.float64]
     positions: NDArray[np.float64]
     velocities: NDArray[np.float64]
     energies: NDArray[np.float64]
+    # every ias15 step from the first sample on, when the run records them
+    steps: Steps = field(default_factory=no_steps)
 
 
 class IntegrationStalled(RuntimeError):
@@ -79,11 +92,14 @@ def run(
     config: RunConfig,
     min_distance: float = 0.0,
     max_steps: int | None = None,
+    record_steps: bool = False,
 ) -> Trajectory:
     sim = build_simulation(bodies, config.epsilon)
     # zero is rebound's default, which leaves the check off
     sim.exit_min_distance = min_distance
     targets = sample_times(config)
+    step_times: list[float] = []
+    step_positions: list[NDArray[np.float64]] = []
 
     def stop_if_stalled(pointer: Any) -> None:
         state = pointer.contents
@@ -94,6 +110,22 @@ def run(
         # a tight binary never stalls, but its steps stay small enough to take hours
         if max_steps is not None and state.steps_done >= max_steps:
             sim.stop()
+        # the heartbeat also runs as each integrate call starts, at the time the last one ended;
+        # reading the particles leaves the integration as it was
+        if record_steps and state.t >= targets[0] and (not step_times or state.t > step_times[-1]):
+            step = np.empty((len(bodies), 3))
+            sim.serialize_particle_data(xyz=step)
+            step_times.append(state.t)
+            step_positions.append(step)
+
+    def taken(count: int) -> Trajectory:
+        if not record_steps:
+            return first_samples(samples, count)
+        steps = Steps(
+            times=np.array(step_times),
+            positions=np.array(step_positions).reshape(-1, len(bodies), 3),
+        )
+        return replace(first_samples(samples, count), steps=steps)
 
     sim.heartbeat = stop_if_stalled
     positions = np.empty((len(targets), len(bodies), 3))
@@ -109,7 +141,7 @@ def run(
             sim.integrate(target, exact_finish_time=1)
         except rebound.Encounter:
             # a pass this close can stall ias15, so keep the samples from before it
-            return first_samples(samples, index)
+            return taken(index)
         if sim.t != target:
             if max_steps is not None and sim.steps_done >= max_steps:
                 message = (
@@ -121,7 +153,7 @@ def run(
                     f'integration stalled at t = {sim.t:.6g} on the way to the sample at '
                     f't = {target:.6g}: ias15 wanted a step under {MIN_STEP:g}'
                 )
-            raise IntegrationStalled(message, sim.t, first_samples(samples, index))
+            raise IntegrationStalled(message, sim.t, taken(index))
         samples.times[index] = sim.t
         samples.positions[index] = [
             (particle.x, particle.y, particle.z) for particle in sim.particles
@@ -130,7 +162,7 @@ def run(
             (particle.vx, particle.vy, particle.vz) for particle in sim.particles
         ]
         samples.energies[index] = sim.energy()
-    return samples
+    return taken(len(targets))
 
 
 def relative_energy_error(trajectory: Trajectory) -> NDArray[np.float64]:

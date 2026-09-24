@@ -4,18 +4,11 @@ import { demoKeys, derive } from './api/client'
 import type { DemoKeys, Derivation } from './api/types'
 import { keyChooser } from './keyChooser'
 import type { Insets } from './scene/framing'
-import {
-  createView,
-  renderView,
-  resetCamera,
-  resizeView,
-  showOrbit,
-  showSample,
-} from './scene/view'
+import { createView, renderView, resetCamera, resizeView, showOrbit, showStep } from './scene/view'
 import { createBar, showPlayback } from './ui/bar'
 import { createConditions, showConditions } from './ui/conditions'
 import { createKeyPicker } from './ui/keyPicker'
-import { advance, createPlayback, sampleIndex, startPlayback } from './ui/playback'
+import { advance, createPlayback, startPlayback, stepIndex } from './ui/playback'
 import { createStatus, showStatus } from './ui/status'
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement
@@ -43,7 +36,7 @@ function frame(now: number): void {
   advance(playback, (now - previousFrame) / 1000)
   previousFrame = now
   if (playback.times.length > 0) {
-    showSample(view, sampleIndex(playback))
+    showStep(view, stepIndex(playback))
     showPlayback(bar, playback)
   }
   renderView(view)
@@ -54,13 +47,14 @@ requestAnimationFrame(frame)
 const status = createStatus(panel)
 const conditions = createConditions(panel)
 
+// drawn from every step of the run, so trails follow it between samples
 function showDerivation(derivation: Derivation): void {
   showOrbit(
     view,
     derivation.bodies.map((body) => body.mass),
-    derivation.trajectory.positions,
+    derivation.steps.positions,
   )
-  startPlayback(playback, derivation.trajectory.times)
+  startPlayback(playback, derivation.steps.times)
   showConditions(conditions, derivation)
 }
 
