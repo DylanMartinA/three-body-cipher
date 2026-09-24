@@ -11,8 +11,12 @@ from threebody.config_files import DEFAULT_PARAMS
 from threebody.keyed import (
     KEYED_DOMAIN,
     MAX_STEPS,
+    Unkeyable,
+    Verdict,
+    check_apart,
     check_spread,
     check_system,
+    checked_public,
     derive_keyed,
     keyed_candidate,
     offset_units,
@@ -259,3 +263,76 @@ def test_the_public_run_is_the_recentered_public_system() -> None:
     public = public_run(shifted, DEFAULT_PARAMS.keystream)
     assert np.array_equal(public.positions, recentered.positions)
     assert not np.array_equal(public.positions, run(shifted, window).positions)
+
+
+@pytest.mark.parametrize(
+    ('first', 'second'), [(0, 1), (0, 2), (1, 2)], ids=['1 and 2', '1 and 3', '2 and 3']
+)
+def test_bodies_that_start_within_1e_5_are_named(first: int, second: int) -> None:
+    system = demo_system()
+    system[second] = replace(system[first], z=system[first].z + 0.99e-5, mass=0.5)
+    with pytest.raises(Unkeyable) as error:
+        check_apart(system)
+    named = f'bodies {first + 1} and {second + 1}'
+    assert str(error.value) == f'{named} start within 1e-05 of each other'
+
+
+def test_bodies_just_over_1e_5_apart_are_far_enough() -> None:
+    system = demo_system()
+    system[2] = replace(system[0], x=system[0].x + 1.01e-5)
+    check_apart(system)
+
+
+def test_derive_refuses_bodies_on_top_of_each_other_before_running_anything(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def no_runs(*args: object, **kwargs: object) -> None:
+        raise AssertionError('ran a simulation')
+
+    system = [replace(body, x=0.0, y=0.0, z=0.0) for body in demo_system()]
+    monkeypatch.setattr('threebody.keyed.run', no_runs)
+    monkeypatch.setattr('threebody.seeding.run', no_runs)
+    with pytest.raises(Unkeyable, match='bodies 1 and 2 start within 1e-05'):
+        derive_keyed(SECRET, NONCE, system, SPREAD, DEFAULT_PARAMS)
+
+
+def test_a_public_system_that_passes_runs_as_derivation_runs_it() -> None:
+    trajectory, verdict = checked_public(demo_system(), DEFAULT_PARAMS)
+    assert verdict == Verdict(None)
+    public = public_run(demo_system(), DEFAULT_PARAMS.keystream)
+    np.testing.assert_array_equal(trajectory.positions, public.positions)
+
+
+# each measured with SECRET and NONCE, offset as derivation offsets but not recentered, which
+# checked_public does
+@pytest.mark.parametrize(
+    ('name', 'spread', 'counter', 'reason', 'body_index', 'time'),
+    [
+        ('drifting', 1e-7, 6, 'stall', None, 16.6214),
+        # the energy is already off by the first sample, so its time is the first sample's
+        ('drifting', 1e-5, 0, 'drift', None, 10.0),
+        ('demo', 1e-7, 1, 'escape', 2, 33.3),
+        ('demo', 1e-6, 4, 'leaving', 0, 60.0),
+    ],
+)
+def test_a_public_system_that_fails_says_which_check_and_where(
+    name: str, spread: float, counter: int, reason: Rejection, body_index: int | None, time: float
+) -> None:
+    system = keyed_candidate(SECRET, NONCE, SYSTEMS[name](), spread, counter)
+    verdict = checked_public(system, DEFAULT_PARAMS)[1]
+    assert (verdict.reason, verdict.body_index) == (reason, body_index)
+    assert verdict.time == pytest.approx(time, abs=1e-4)
+
+
+def test_an_unbound_public_system_still_shows_its_run() -> None:
+    trajectory, verdict = checked_public(unbound_system(), DEFAULT_PARAMS)
+    assert verdict == Verdict('unbound')
+    assert len(trajectory.times) == 501
+
+
+def test_checking_a_public_system_refuses_values_out_of_range_first() -> None:
+    system = demo_system()
+    system[0] = replace(system[0], vx=math.inf)
+    with pytest.raises(ValueError, match='must be finite') as error:
+        checked_public(system, DEFAULT_PARAMS)
+    assert not isinstance(error.value, Unkeyable)

@@ -212,6 +212,16 @@ def test_run_raises_at_the_recorded_close_pass_instead_of_hanging() -> None:
         run(STALLED_PASS, WINDOW)
 
 
+def test_a_stall_keeps_where_it_stopped_and_the_samples_before_it() -> None:
+    config = RunConfig(duration=1.0, sample_interval=0.1)
+    with pytest.raises(IntegrationStalled) as error:
+        run(STALLED_PASS, config)
+    assert error.value.time == pytest.approx(0.460172, abs=1e-6)
+    before = run(STALLED_PASS, RunConfig(duration=0.4, sample_interval=0.1))
+    for name in ('times', 'positions', 'velocities', 'energies'):
+        np.testing.assert_array_equal(getattr(error.value.samples, name), getattr(before, name))
+
+
 @pytest.mark.parametrize('field', ['x', 'y'])
 def test_run_raises_on_the_figure_eight_nudged_by_1e_14(field: BodyField) -> None:
     # under ias15's default step rule the first step already shrinks to about 4e-18
