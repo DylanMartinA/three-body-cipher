@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
+from numpy.typing import NDArray
 
 from threebody.encounters import escape_flags
 from threebody.keystream import KeystreamConfig, sampling_window
@@ -110,10 +111,14 @@ def internal_energy(bodies: list[Body]) -> float:
     return kinetic + potential
 
 
-def energy_drift(bodies: list[Body], trajectory: Trajectory) -> float:
+def energy_drifts(bodies: list[Body], trajectory: Trajectory) -> NDArray[np.float64]:
     # against the energy at t = 0, so a blow-up during the warm-up still counts
     initial = internal_energy(bodies)
-    return float(np.abs((trajectory.energies - initial) / initial).max())
+    return np.abs((trajectory.energies - initial) / initial)
+
+
+def energy_drift(bodies: list[Body], trajectory: Trajectory) -> float:
+    return float(energy_drifts(bodies, trajectory).max())
 
 
 def checked_window(
@@ -130,6 +135,12 @@ def checked_window(
         trajectory = run(bodies, sampling_window(keystream), max_steps=max_steps)
     except IntegrationStalled:
         return 'stall'
+    return window_rejection(bodies, trajectory, seeding) or trajectory
+
+
+def window_rejection(
+    bodies: list[Body], trajectory: Trajectory, seeding: SeedingConfig
+) -> Rejection | None:
     # first, since once the integration has broken the escape checks read motion that isn't there
     if energy_drift(bodies, trajectory) > seeding.max_energy_drift:
         return 'drift'
@@ -139,13 +150,16 @@ def checked_window(
     # hasn't reached the escape distance yet, so there it counts at any distance
     if escape_flags(bodies, trajectory, 0.0)[-1].any():
         return 'leaving'
-    return trajectory
+    return None
 
 
 def rejection(
-    bodies: list[Body], seeding: SeedingConfig, keystream: KeystreamConfig
+    bodies: list[Body],
+    seeding: SeedingConfig,
+    keystream: KeystreamConfig,
+    max_steps: int | None = None,
 ) -> Rejection | None:
-    checked = checked_window(bodies, seeding, keystream)
+    checked = checked_window(bodies, seeding, keystream, max_steps)
     return None if isinstance(checked, Trajectory) else checked
 
 

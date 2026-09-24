@@ -6,14 +6,29 @@ import numpy as np
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
 from threebody.chaos import BodyField, perturb, phase_space_separation, run_twins
 from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
+from threebody.keyed import (
+    DEFAULT_SPREAD,
+    Unkeyable,
+    checked_public,
+    derive_keyed,
+    public_run,
+)
+from threebody.keyed_cipher import keyed_decrypt, keyed_encrypt, read_header
 from threebody.keystream import Extractor, bits_per_sample, keystream_from_run, sampling_window
 from threebody.presets import DEMO_NONCES, DEMO_SEEDS, PRESETS
-from threebody.seeding import NONCE_SIZE, SEED_SIZE, Rejection, derive_with_rejections
+from threebody.seeding import (
+    NONCE_SIZE,
+    SEED_SIZE,
+    Rejection,
+    derive_bodies,
+    derive_with_rejections,
+)
 from threebody.simulation import Body, IntegrationStalled, RunConfig, Trajectory, run
 
 KEY_FORMS = 'a key is either demo_seed and demo_nonce, or seed and nonce as hex'
@@ -87,6 +102,33 @@ class RunRequest(Strict):
     nudge: float = 1e-8
 
 
+class SystemRequest(Strict):
+    system: list[BodyValues] = Field(min_length=3, max_length=3)
+
+
+class KeyedRequest(SystemRequest):
+    # 32 bytes as hex
+    secret: str
+    spread: float = DEFAULT_SPREAD
+
+
+class KeyedDeriveRequest(KeyedRequest):
+    # 16 bytes as hex
+    nonce: str
+
+
+class KeyedEncryptRequest(KeyedRequest):
+    # to match a keyed orbit already derived; left out, a fresh one is drawn
+    nonce: str | None = None
+    message: str
+
+
+class KeyedDecryptRequest(Strict):
+    # the nonce, spread and public system are in the ciphertext's header
+    secret: str
+    ciphertext: str
+
+
 class SampledPositions(BaseModel):
     times: list[float]
     # one flat list per body: x, y and z at each sample in turn
@@ -105,8 +147,8 @@ class Derivation(BaseModel):
 
 
 class Nudge(BaseModel):
-    # counted from 1, as the notebooks label them
-    body: int
+    # counted from 0, so body_index 0 is the first body
+    body_index: int
     field: BodyField
     amount: float
 
@@ -120,8 +162,43 @@ class TwinRun(BaseModel):
     separation: list[float]
 
 
+class StartingSystem(BaseModel):
+    name: str
+    system: list[BodyValues]
+
+
+class Verdict(BaseModel):
+    # null when the system passes every check a keyed orbit has to
+    reason: Rejection | None
+    # counted from 0, where the checks can tell which body and when
+    body_index: int | None
+    time: float | None
+
+
+class Validation(BaseModel):
+    # the recentered system on the keystream's schedule, as keyed derivation runs it, up to any
+    # stall
+    trajectory: SampledPositions
+    verdict: Verdict
+
+
+class KeyedDerivation(BaseModel):
+    # both on the keystream's schedule, the public one recentered as keyed derivation runs it
+    public: SampledPositions
+    keyed: SampledPositions
+    # phase space distance between the two at each sample
+    separation: list[float]
+    keystream: str
+    extractor: Extractor
+    # sample i made keystream bytes i * bytes_per_sample up to the next sample's
+    bytes_per_sample: int
+    rejections: list[Rejection]
+    derive_seconds: float
+
+
 class Sealed(BaseModel):
-    # hex of the nonce, then the message xored with the keystream
+    # hex of the nonce, or the keyed cipher's whole header, then the message xored with the
+    # keystream
     ciphertext: str
 
 
@@ -130,6 +207,13 @@ class Opened(BaseModel):
     # true when the bytes aren't utf-8, as a wrong seed almost always gives, and plaintext is
     # their hex
     hex: bool
+
+
+class KeyedOpened(Opened):
+    # from the ciphertext's header, so the app can show the orbits it came from
+    system: list[BodyValues]
+    spread: float
+    nonce: str
 
 
 @app.exception_handler(RequestValidationError)
@@ -200,6 +284,21 @@ def requested_bodies(request: RunRequest) -> list[Body]:
     raise HTTPException(400, 'give either preset or bodies')
 
 
+def refused(error: ValueError) -> HTTPException:
+    # a system the physics can't serve, as opposed to a request that is malformed
+    return HTTPException(422 if isinstance(error, Unkeyable) else 400, str(error))
+
+
+def body_values(bodies: list[Body]) -> list[BodyValues]:
+    return [BodyValues(**asdict(body)) for body in bodies]
+
+
+def finite(*values: NDArray[np.float64]) -> None:
+    # bodies that start on top of each other, or extreme values, give nan, which json can't carry
+    if not all(np.isfinite(array).all() for array in values):
+        raise HTTPException(422, 'the integration broke down: some values are not finite')
+
+
 def sampled_positions(trajectory: Trajectory) -> SampledPositions:
     # bodies first, so each body's track is one list the frontend can draw as it is
     samples, bodies, _ = trajectory.positions.shape
@@ -234,7 +333,7 @@ def derive(request: DeriveRequest) -> Derivation:
     seconds = time.perf_counter() - start
     window = run(bodies, sampling_window(params.keystream))
     return Derivation(
-        bodies=[BodyValues(**asdict(body)) for body in bodies],
+        bodies=body_values(bodies),
         trajectory=sampled_positions(window),
         keystream=keystream_from_run(window, params.keystream).hex(),
         extractor=params.keystream.extractor,
@@ -250,16 +349,63 @@ def twin_run(request: RunRequest) -> TwinRun:
     nudged_bodies = perturb(bodies, NUDGED_BODY, NUDGED_FIELD, request.nudge)
     original, nudged = run_twins(bodies, nudged_bodies, TWIN_RUN)
     separation = phase_space_separation(original, nudged)
-    # bodies that start on top of each other, or extreme values, give nan, which json can't carry
-    returned = (original.positions, nudged.positions, separation)
-    if not all(np.isfinite(values).all() for values in returned):
-        raise HTTPException(422, 'the integration broke down: some values are not finite')
+    finite(original.positions, nudged.positions, separation)
     return TwinRun(
-        bodies=[BodyValues(**asdict(body)) for body in bodies],
-        nudge=Nudge(body=NUDGED_BODY + 1, field=NUDGED_FIELD, amount=request.nudge),
+        bodies=body_values(bodies),
+        nudge=Nudge(body_index=NUDGED_BODY, field=NUDGED_FIELD, amount=request.nudge),
         original=sampled_positions(original),
         nudged=sampled_positions(nudged),
         separation=separation.tolist(),
+    )
+
+
+@app.get('/api/systems')
+def starting_systems() -> list[StartingSystem]:
+    params = DEFAULT_PARAMS
+    named = {name: preset() for name, preset in PRESETS.items()}
+    for seed_name, seed in DEMO_SEEDS.items():
+        for nonce_name, nonce in DEMO_NONCES.items():
+            bodies = derive_bodies(seed, nonce, params.seeding, params.keystream)
+            named[f'{seed_name}, {nonce_name}'] = bodies
+    return [StartingSystem(name=name, system=body_values(bodies)) for name, bodies in named.items()]
+
+
+@app.post('/api/validate')
+def validate(request: SystemRequest) -> Validation:
+    params = DEFAULT_PARAMS
+    system = [Body(**body.model_dump()) for body in request.system]
+    try:
+        trajectory, verdict = checked_public(system, params)
+    except ValueError as error:
+        raise refused(error) from None
+    finite(trajectory.positions)
+    return Validation(trajectory=sampled_positions(trajectory), verdict=Verdict(**asdict(verdict)))
+
+
+@app.post('/api/keyed/derive')
+def keyed_derive(request: KeyedDeriveRequest) -> KeyedDerivation:
+    params = DEFAULT_PARAMS
+    secret = fixed_hex(request.secret, SEED_SIZE, 'secret key')
+    nonce = fixed_hex(request.nonce, NONCE_SIZE, 'nonce')
+    system = [Body(**body.model_dump()) for body in request.system]
+    start = time.perf_counter()
+    try:
+        bodies, rejections = derive_keyed(secret, nonce, system, request.spread, params)
+    except ValueError as error:
+        raise refused(error) from None
+    seconds = time.perf_counter() - start
+    # derive_keyed has already run the public system to the end
+    public = public_run(system, params.keystream)
+    keyed = run(bodies, sampling_window(params.keystream))
+    return KeyedDerivation(
+        public=sampled_positions(public),
+        keyed=sampled_positions(keyed),
+        separation=phase_space_separation(public, keyed).tolist(),
+        keystream=keystream_from_run(keyed, params.keystream).hex(),
+        extractor=params.keystream.extractor,
+        bytes_per_sample=bits_per_sample(params.keystream) // 8,
+        rejections=rejections,
+        derive_seconds=seconds,
     )
 
 
@@ -290,3 +436,39 @@ def decrypt_message(request: DecryptRequest) -> Opened:
         return Opened(plaintext=plaintext.decode(), hex=False)
     except UnicodeDecodeError:
         return Opened(plaintext=plaintext.hex(), hex=True)
+
+
+@app.post('/api/keyed/encrypt')
+def keyed_encrypt_message(request: KeyedEncryptRequest) -> Sealed:
+    secret = fixed_hex(request.secret, SEED_SIZE, 'secret key')
+    nonce = None if request.nonce is None else fixed_hex(request.nonce, NONCE_SIZE, 'nonce')
+    system = [Body(**body.model_dump()) for body in request.system]
+    try:
+        plaintext = request.message.encode()
+    except UnicodeEncodeError:
+        raise HTTPException(400, 'message is not valid unicode text') from None
+    try:
+        ciphertext = keyed_encrypt(
+            secret, system, request.spread, plaintext, DEFAULT_PARAMS, nonce=nonce
+        )
+    except ValueError as error:
+        raise refused(error) from None
+    return Sealed(ciphertext=ciphertext.hex())
+
+
+@app.post('/api/keyed/decrypt')
+def keyed_decrypt_message(request: KeyedDecryptRequest) -> KeyedOpened:
+    secret = fixed_hex(request.secret, SEED_SIZE, 'secret key')
+    ciphertext = from_hex(request.ciphertext, 'ciphertext')
+    try:
+        nonce, spread, system = read_header(ciphertext)
+        plaintext = keyed_decrypt(secret, ciphertext, DEFAULT_PARAMS)
+    except ValueError as error:
+        raise refused(error) from None
+    try:
+        text, is_hex = plaintext.decode(), False
+    except UnicodeDecodeError:
+        text, is_hex = plaintext.hex(), True
+    return KeyedOpened(
+        plaintext=text, hex=is_hex, system=body_values(system), spread=spread, nonce=nonce.hex()
+    )

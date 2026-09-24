@@ -54,8 +54,8 @@ export type Derivation = {
 export type RunRequest = ({ preset: string } | { bodies: BodyValues[] }) & { nudge?: number }
 
 export type Nudge = {
-  // counted from 1
-  body: number
+  // counted from 0, so body_index 0 is the first body
+  body_index: number
   field: BodyField
   amount: number
 }
