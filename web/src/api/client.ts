@@ -1,36 +1,14 @@
-import type {
-  DecryptRequest,
-  DemoKeys,
-  DeriveRequest,
-  Derivation,
-  EncryptRequest,
-  Opened,
-  RunRequest,
-  Sealed,
-  TwinRun,
-} from './types'
+import type { StartingSystem, SystemRequest, Validation } from './types'
 
 export const NOT_RUNNING = 'The API is not running. Start it with uv run threebody serve'
 export const UNREACHABLE = 'Could not reach the server'
 
-export function demoKeys(): Promise<DemoKeys> {
-  return request('/api/demo-keys')
+export function startingSystems(): Promise<StartingSystem[]> {
+  return request('/api/systems')
 }
 
-export function derive(body: DeriveRequest): Promise<Derivation> {
-  return request('/api/derive', body)
-}
-
-export function runTwins(body: RunRequest): Promise<TwinRun> {
-  return request('/api/run', body)
-}
-
-export function encrypt(body: EncryptRequest): Promise<Sealed> {
-  return request('/api/encrypt', body)
-}
-
-export function decrypt(body: DecryptRequest): Promise<Opened> {
-  return request('/api/decrypt', body)
+export function validate(body: SystemRequest): Promise<Validation> {
+  return request('/api/validate', body)
 }
 
 // keys and messages only ever travel in a POST body, never in the url

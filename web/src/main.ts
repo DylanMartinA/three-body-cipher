@@ -1,14 +1,11 @@
 import './style.css'
 import { Vector3 } from 'three'
-import { demoKeys, derive } from './api/client'
-import type { DemoKeys, Derivation } from './api/types'
-import { keyChooser } from './keyChooser'
+import { startingSystems, validate } from './api/client'
 import type { Insets } from './scene/framing'
 import { createView, renderView, resetCamera, resizeView, showOrbit, showStep } from './scene/view'
 import { createBar, showPlayback } from './ui/bar'
-import { createConditions, showConditions } from './ui/conditions'
-import { createKeyPicker } from './ui/keyPicker'
 import { advance, createPlayback, startPlayback, stepIndex } from './ui/playback'
+import { createSections, showSummary } from './ui/sections'
 import { createStatus, showStatus } from './ui/status'
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement
@@ -24,7 +21,7 @@ function insets(): Insets {
 
 const playback = createPlayback()
 const bar = createBar(barElement, playback, () => resetCamera(view))
-// about the size of a derived orbit, until one arrives
+// about the size of an orbit, until one arrives
 const view = createView(canvas, { center: new Vector3(), radius: 2 }, insets())
 
 window.addEventListener('resize', () =>
@@ -44,37 +41,35 @@ function frame(now: number): void {
 }
 requestAnimationFrame(frame)
 
+const sections = createSections(panel)
 const status = createStatus(panel)
-const conditions = createConditions(panel)
+const systemName = document.createElement('p')
+sections.system.body.append(systemName)
+showSummary(sections.keys, 'No secret key')
+showSummary(sections.message, 'Empty')
 
-// drawn from every step of the run, so trails follow it between samples
-function showDerivation(derivation: Derivation): void {
-  showOrbit(
-    view,
-    derivation.bodies.map((body) => body.mass),
-    derivation.steps.positions,
-  )
-  startPlayback(playback, derivation.steps.times)
-  showConditions(conditions, derivation)
+// the api's names are lowercase
+function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-const chooseKey = keyChooser({
-  derive: (key) => derive({ key }),
-  show: showDerivation,
-  report: (text, failed) => showStatus(status, text, failed),
-})
-
 async function start(): Promise<void> {
-  showStatus(status, 'Loading demo keys', false)
-  let keys: DemoKeys
+  showStatus(status, 'Loading starting systems', false)
   try {
-    keys = await demoKeys()
+    const [first] = await startingSystems()
+    const validation = await validate({ system: first.system })
+    showOrbit(
+      view,
+      first.system.map((body) => body.mass),
+      validation.steps.positions,
+    )
+    startPlayback(playback, validation.steps.times)
+    systemName.textContent = sentence(first.name)
+    showSummary(sections.system, sentence(first.name))
+    showStatus(status, `Showing ${first.name}`, false)
   } catch (error) {
     showStatus(status, (error as Error).message, true)
-    return
   }
-  panel.prepend(createKeyPicker(keys, (key) => void chooseKey(key)))
-  await chooseKey({ demo_seed: keys.seeds[0], demo_nonce: keys.nonces[0].name })
 }
 
 void start()
