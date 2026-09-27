@@ -4,6 +4,7 @@ import { startingSystems, validate } from './api/client'
 import type { Insets } from './scene/framing'
 import { createView, renderView, resetCamera, resizeView, showOrbit, showStep } from './scene/view'
 import { createBar, showPlayback } from './ui/bar'
+import { createEditor, showSystem } from './ui/editor'
 import { advance, createPlayback, startPlayback, stepIndex } from './ui/playback'
 import { createSections, showSummary } from './ui/sections'
 import { createStatus, showStatus } from './ui/status'
@@ -45,6 +46,12 @@ const sections = createSections(panel)
 const status = createStatus(panel)
 const systemName = document.createElement('p')
 sections.system.body.append(systemName)
+let startingName = ''
+const editor = createEditor(sections.system.body, 3, () => {
+  const name = `${sentence(startingName)}, edited`
+  systemName.textContent = name
+  showSummary(sections.system, name)
+})
 showSummary(sections.keys, 'No secret key')
 showSummary(sections.message, 'Empty')
 
@@ -64,6 +71,8 @@ async function start(): Promise<void> {
       validation.steps.positions,
     )
     startPlayback(playback, validation.steps.times)
+    startingName = first.name
+    showSystem(editor, first.system)
     systemName.textContent = sentence(first.name)
     showSummary(sections.system, sentence(first.name))
     showStatus(status, `Showing ${first.name}`, false)
