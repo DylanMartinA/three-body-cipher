@@ -309,19 +309,27 @@ def test_a_public_system_that_passes_runs_as_derivation_runs_it() -> None:
     ('name', 'spread', 'counter', 'reason', 'body_index', 'time'),
     [
         ('drifting', 1e-7, 6, 'stall', None, 16.6214),
-        # the energy is already off by the first sample, so its time is the first sample's
-        ('drifting', 1e-5, 0, 'drift', None, 10.0),
+        # the energy is already off by the first sample, so it drifted during the warm-up
+        ('drifting', 1e-5, 0, 'drift', None, None),
         ('demo', 1e-7, 1, 'escape', 2, 33.3),
         ('demo', 1e-6, 4, 'leaving', 0, 60.0),
     ],
 )
 def test_a_public_system_that_fails_says_which_check_and_where(
-    name: str, spread: float, counter: int, reason: Rejection, body_index: int | None, time: float
+    name: str,
+    spread: float,
+    counter: int,
+    reason: Rejection,
+    body_index: int | None,
+    time: float | None,
 ) -> None:
     system = keyed_candidate(SECRET, NONCE, SYSTEMS[name](), spread, counter)
     verdict = checked_public(system, DEFAULT_PARAMS)[1]
     assert (verdict.reason, verdict.body_index) == (reason, body_index)
-    assert verdict.time == pytest.approx(time, abs=1e-4)
+    if time is None:
+        assert verdict.time is None
+    else:
+        assert verdict.time == pytest.approx(time, abs=1e-4)
 
 
 def test_an_unbound_public_system_still_shows_its_run() -> None:

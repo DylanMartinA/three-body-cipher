@@ -70,7 +70,8 @@ class Unkeyable(ValueError):
 class Verdict:
     # None when the system passes every check a keyed candidate goes through
     reason: Rejection | None
-    # where the checks can tell which body and when
+    # where the checks can tell which body and when; a drift or escape already there at the
+    # first sample happened somewhere in the warm-up, which has no samples, so it has no time
     body_index: int | None = None
     time: float | None = None
 
@@ -106,6 +107,10 @@ def check_apart(system: list[Body]) -> None:
             )
 
 
+def window_time(trajectory: Trajectory, sample: int) -> float | None:
+    return None if sample == 0 else float(trajectory.times[sample])
+
+
 def checked_public(system: list[Body], params: PublicParams) -> tuple[Trajectory, Verdict]:
     check_system(system, params.keystream)
     check_apart(system)
@@ -127,11 +132,11 @@ def checked_public(system: list[Body], params: PublicParams) -> tuple[Trajectory
     if reason == 'drift':
         drifts = energy_drifts(bodies, trajectory)
         sample = int(np.argmax(drifts > params.seeding.max_energy_drift))
-        return trajectory, Verdict(reason, time=float(trajectory.times[sample]))
+        return trajectory, Verdict(reason, time=window_time(trajectory, sample))
     if reason == 'escape':
         flags = escape_flags(bodies, trajectory, params.seeding.escape_distance)
         sample, body = (int(index) for index in np.argwhere(flags)[0])
-        return trajectory, Verdict(reason, body, float(trajectory.times[sample]))
+        return trajectory, Verdict(reason, body, window_time(trajectory, sample))
     if reason == 'leaving':
         body = int(np.argmax(escape_flags(bodies, trajectory, 0.0)[-1]))
         return trajectory, Verdict(reason, body, float(trajectory.times[-1]))

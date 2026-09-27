@@ -219,6 +219,15 @@ select:disabled {
   border-color: var(--color-text);
 }
 
+.panel .verdict {
+  margin-top: var(--space-3);
+  color: var(--color-text);
+}
+
+.panel .verdict:empty {
+  display: none;
+}
+
 .body-1 {
   color: var(--color-body-1);
 }

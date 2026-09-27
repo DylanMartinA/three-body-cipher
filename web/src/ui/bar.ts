@@ -47,12 +47,18 @@ export function createBar(
   return { toggle, slider, time }
 }
 
+// while there is no orbit to play
+export function disablePlayback(bar: Bar): void {
+  bar.toggle.disabled = true
+  bar.slider.disabled = true
+}
+
 export function showPlayback(bar: Bar, playback: Playback): void {
   bar.toggle.disabled = false
   bar.toggle.textContent = playback.playing ? 'Pause' : 'Play'
   bar.slider.disabled = false
-  bar.slider.min = String(playback.times[0])
-  bar.slider.max = String(playback.times[playback.times.length - 1])
+  bar.slider.min = String(playback.start)
+  bar.slider.max = String(playback.end)
   bar.slider.value = String(playback.time)
   bar.time.textContent = `t = ${playback.time.toFixed(1)}`
 }
