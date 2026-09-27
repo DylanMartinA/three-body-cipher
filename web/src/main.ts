@@ -1,7 +1,7 @@
 import './style.css'
 import { Vector3 } from 'three'
-import { startingSystems, validate } from './api/client'
-import type { BodyValues, Validation } from './api/types'
+import { randomSystem, startingSystems, validate } from './api/client'
+import type { BodyValues, StartingSystem, Validation } from './api/types'
 import type { Insets } from './scene/framing'
 import {
   clearOrbit,
@@ -16,6 +16,7 @@ import { createBar, disablePlayback, showPlayback } from './ui/bar'
 import { createEditor, showSystem } from './ui/editor'
 import { advance, createPlayback, setRange, startPlayback, stepIndex } from './ui/playback'
 import { createSections, showSummary } from './ui/sections'
+import { type SystemPicker, createSystemPicker, sentence, showOther } from './ui/systemPicker'
 import { createStatus, showStatus } from './ui/status'
 import { verdictText } from './ui/verdict'
 
@@ -59,8 +60,6 @@ requestAnimationFrame(frame)
 
 const sections = createSections(panel)
 const status = createStatus(panel)
-const systemName = document.createElement('p')
-sections.system.body.append(systemName)
 const editor = createEditor(sections.system.body, 3, systemEdited)
 const verdict = document.createElement('p')
 verdict.className = 'verdict'
@@ -68,25 +67,49 @@ sections.system.body.append(verdict)
 showSummary(sections.keys, 'No secret key')
 showSummary(sections.message, 'Empty')
 
+// what the system is called in the summary and status: a starting system's name, or
+// "Random system", either with ", edited" once changed
 let name = ''
+let picker: SystemPicker
 let settleTimer: number | undefined
 let checkedSystem = ''
 // the server finishes every run it starts, so one check at a time; edits made meanwhile wait,
 // and only the last of them is sent
 let checking = false
 let waiting: BodyValues[] | null = null
-
-// the api's names are lowercase
-function sentence(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
+// a new starting point gets the camera framed on it and playback from the start
+let fresh = true
 
 function systemEdited(system: BodyValues[], settled: boolean): void {
   name = name.endsWith(', edited') ? name : `${name}, edited`
-  systemName.textContent = sentence(name)
+  showOther(picker, name)
   window.clearTimeout(settleTimer)
   if (settled) check(system)
   else settleTimer = window.setTimeout(() => check(system), SETTLE_MS)
+}
+
+function startFrom(system: BodyValues[]): void {
+  window.clearTimeout(settleTimer)
+  showSystem(editor, system)
+  fresh = true
+  check(system)
+}
+
+function pick(starting: StartingSystem): void {
+  name = sentence(starting.name)
+  startFrom(starting.system)
+}
+
+async function pickRandom(): Promise<void> {
+  showStatus(status, 'Drawing a random system', false)
+  try {
+    const system = await randomSystem()
+    name = 'Random system'
+    showOther(picker, name)
+    startFrom(system)
+  } catch (error) {
+    showStatus(status, (error as Error).message, true)
+  }
 }
 
 function check(system: BodyValues[]): void {
@@ -94,7 +117,7 @@ function check(system: BodyValues[]): void {
   const sent = JSON.stringify(system)
   if (sent === checkedSystem) return
   checkedSystem = sent
-  showStatus(status, `Checking ${name}`, false)
+  showStatus(status, `Checking ${name.toLowerCase()}`, false)
   if (checking) waiting = system
   else void runCheck(system)
 }
@@ -119,19 +142,19 @@ async function runCheck(system: BodyValues[]): Promise<void> {
     checkedSystem = ''
     clearDrawing()
     verdict.textContent = ''
-    showSummary(sections.system, sentence(name))
+    showSummary(sections.system, name)
     showStatus(status, answer.message, true)
     return
   }
   showValidation(system, answer)
-  showStatus(status, `Showing ${name}`, false)
+  showStatus(status, `Showing ${name.toLowerCase()}`, false)
 }
 
 function showValidation(system: BodyValues[], validation: Validation): void {
   const { steps } = validation
   const text = verdictText(validation.verdict)
   verdict.textContent = text
-  showSummary(sections.system, `${sentence(name)} · ${text}`)
+  showSummary(sections.system, `${name} · ${text}`)
   // a stall in the warm-up leaves nothing to draw
   if (steps.times.length === 0) {
     clearDrawing()
@@ -142,11 +165,15 @@ function showValidation(system: BodyValues[], validation: Validation): void {
     system.map((body) => body.mass),
     steps.positions,
   )
-  const first = stepTimes.length === 0
   stepTimes = steps.times
   const [start, end] = [steps.times[0], steps.times[steps.times.length - 1]]
-  if (first) startPlayback(playback, start, end)
-  else setRange(playback, start, end)
+  if (fresh) {
+    startPlayback(playback, start, end)
+    resetCamera(view)
+    fresh = false
+  } else {
+    setRange(playback, start, end)
+  }
 }
 
 function clearDrawing(): void {
@@ -159,13 +186,9 @@ function clearDrawing(): void {
 async function start(): Promise<void> {
   showStatus(status, 'Loading starting systems', false)
   try {
-    const [first] = await startingSystems()
-    name = first.name
-    systemName.textContent = sentence(name)
-    showSystem(editor, first.system)
-    checkedSystem = JSON.stringify(first.system)
-    await runCheck(first.system)
-    resetCamera(view)
+    const systems = await startingSystems()
+    picker = createSystemPicker(sections.system.body, systems, pick, () => void pickRandom())
+    pick(systems[0])
   } catch (error) {
     showStatus(status, (error as Error).message, true)
   }

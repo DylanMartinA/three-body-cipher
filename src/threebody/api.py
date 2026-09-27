@@ -1,4 +1,5 @@
 import re
+import secrets
 import time
 from dataclasses import asdict
 
@@ -10,7 +11,7 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
 from threebody.chaos import BodyField, perturb, phase_space_separation, run_twins
-from threebody.cipher import decrypt, encrypt
+from threebody.cipher import decrypt, encrypt, new_nonce
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keyed import (
     DEFAULT_SPREAD,
@@ -400,6 +401,19 @@ def starting_systems() -> list[StartingSystem]:
             bodies = derive_bodies(seed, nonce, params.seeding, params.keystream)
             named[f'{seed_name}, {nonce_name}'] = bodies
     return [StartingSystem(name=name, system=body_values(bodies)) for name, bodies in named.items()]
+
+
+@app.get('/api/systems/random')
+def random_system() -> list[BodyValues]:
+    params = DEFAULT_PARAMS
+    # the seed and nonce never leave here; validate recenters again, and the rounding that moves
+    # changes a chaotic run enough that about 1 in 8 derived systems escapes there, so those are
+    # drawn again
+    while True:
+        seed = secrets.token_bytes(SEED_SIZE)
+        bodies = derive_bodies(seed, new_nonce(), params.seeding, params.keystream)
+        if checked_public(bodies, params)[1].reason is None:
+            return body_values(bodies)
 
 
 @app.post('/api/validate')

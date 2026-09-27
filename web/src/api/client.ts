@@ -1,10 +1,15 @@
-import type { StartingSystem, SystemRequest, Validation } from './types'
+import type { BodyValues, StartingSystem, SystemRequest, Validation } from './types'
 
 export const NOT_RUNNING = 'The API is not running. Start it with uv run threebody serve'
 export const UNREACHABLE = 'Could not reach the server'
 
 export function startingSystems(): Promise<StartingSystem[]> {
   return request('/api/systems')
+}
+
+// drawn from a fresh seed the server keeps to itself
+export function randomSystem(): Promise<BodyValues[]> {
+  return request('/api/systems/random')
 }
 
 export function validate(body: SystemRequest): Promise<Validation> {

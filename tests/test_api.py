@@ -143,6 +143,7 @@ def test_every_endpoint_is_a_plain_function_so_it_runs_in_the_threadpool() -> No
         '/api/derive',
         '/api/run',
         '/api/systems',
+        '/api/systems/random',
         '/api/validate',
         '/api/keyed/derive',
         '/api/keyed/encrypt',
@@ -478,6 +479,29 @@ def test_systems_lists_the_presets_and_each_demo_keys_derived_system(client: Tes
             for seed, nonce in demo_names
         ),
     ]
+
+
+def test_a_random_system_is_fresh_each_time_and_usable(client: TestClient) -> None:
+    first, second = (client.get('/api/systems/random').json() for _ in range(2))
+    assert first != second
+    for system in (first, second):
+        assert len(system) == 3
+        validated = client.post('/api/validate', json={'system': system}).json()
+        assert validated['verdict']['reason'] is None
+
+
+def test_a_random_system_is_drawn_again_until_validate_passes_and_its_seed_is_kept_back(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # recentered again, the first seed's system has a body leaving at the end of the window
+    seeds = iter([hashlib.sha256(bytes([13])).digest(), FAST_SEED])
+
+    def drawn(size: int) -> bytes:
+        return next(seeds) if size == 32 else NONCE
+
+    monkeypatch.setattr('secrets.token_bytes', drawn)
+    system = client.get('/api/systems/random').json()
+    assert system == body_dicts(derive_bodies(FAST_SEED, NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM))
 
 
 def test_validate_runs_the_recentered_system_on_the_keystream_schedule(
