@@ -14,6 +14,7 @@ import {
 } from './scene/view'
 import { createBar, disablePlayback, showPlayback } from './ui/bar'
 import { createEditor, showSystem } from './ui/editor'
+import { createKeys, masked } from './ui/keys'
 import { advance, createPlayback, setRange, startPlayback, stepIndex } from './ui/playback'
 import { createSections, showSummary } from './ui/sections'
 import { type SystemPicker, createSystemPicker, sentence, showOther } from './ui/systemPicker'
@@ -66,6 +67,11 @@ verdict.className = 'verdict'
 sections.system.body.append(verdict)
 showSummary(sections.keys, 'No secret key')
 showSummary(sections.message, 'Empty')
+createKeys(
+  sections.keys.body,
+  (key) => showSummary(sections.keys, `Secret key ${masked(key.secret)}`),
+  (text, failed) => showStatus(status, text, failed),
+)
 
 // what the system is called in the summary and status: a starting system's name, or
 // "Random system", either with ", edited" once changed
