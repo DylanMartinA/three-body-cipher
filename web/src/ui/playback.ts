@@ -2,8 +2,8 @@
 export const TIME_PER_SECOND = 3
 
 export type Playback = {
-  // the recorded steps' times
-  times: number[]
+  start: number
+  end: number
   time: number
   playing: boolean
   // held while the slider is dragged, so playback doesn't pull the thumb away
@@ -11,20 +11,27 @@ export type Playback = {
 }
 
 export function createPlayback(): Playback {
-  return { times: [], time: 0, playing: false, scrubbing: false }
+  return { start: 0, end: 0, time: 0, playing: false, scrubbing: false }
 }
 
-export function startPlayback(playback: Playback, times: number[]): void {
-  playback.times = times
-  playback.time = times[0]
+export function startPlayback(playback: Playback, start: number, end: number): void {
+  playback.start = start
+  playback.end = end
+  playback.time = start
   playback.playing = true
+}
+
+// a new orbit keeps the time, so an edit doesn't send playback back to the start
+export function setRange(playback: Playback, start: number, end: number): void {
+  playback.start = start
+  playback.end = end
+  playback.time = Math.min(Math.max(playback.time, start), end)
 }
 
 export function advance(playback: Playback, seconds: number): void {
   if (!playback.playing || playback.scrubbing) return
-  const end = playback.times[playback.times.length - 1]
-  playback.time = Math.min(playback.time + seconds * TIME_PER_SECOND, end)
-  if (playback.time === end) playback.playing = false
+  playback.time = Math.min(playback.time + seconds * TIME_PER_SECOND, playback.end)
+  if (playback.time === playback.end) playback.playing = false
 }
 
 export function togglePlaying(playback: Playback): void {
@@ -32,9 +39,7 @@ export function togglePlaying(playback: Playback): void {
     playback.playing = false
     return
   }
-  if (playback.time === playback.times[playback.times.length - 1]) {
-    playback.time = playback.times[0]
-  }
+  if (playback.time === playback.end) playback.time = playback.start
   playback.playing = true
 }
 
@@ -42,9 +47,8 @@ export function seek(playback: Playback, time: number): void {
   playback.time = time
 }
 
-// the latest step at or before the current time, so bodies are only ever where the run put them
-export function stepIndex(playback: Playback): number {
-  const { times, time } = playback
+// the latest step at or before the time, so bodies are only ever where the run put them
+export function stepIndex(times: number[], time: number): number {
   let low = 0
   let high = times.length - 1
   while (low < high) {

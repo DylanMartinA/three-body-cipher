@@ -14,7 +14,7 @@ beforeEach(() => {
 })
 
 function loaded() {
-  startPlayback(playback, [10, 10.04, 10.13, 10.3])
+  startPlayback(playback, 10, 10.3)
   showPlayback(bar, playback)
 }
 
@@ -57,7 +57,7 @@ describe('createBar', () => {
 })
 
 describe('showPlayback', () => {
-  it('shows the time and spans the slider from the first step to the last', () => {
+  it('shows the time and spans the slider over the orbit', () => {
     loaded()
     playback.time = 10.2
     showPlayback(bar, playback)

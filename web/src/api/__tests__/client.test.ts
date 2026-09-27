@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NOT_RUNNING, UNREACHABLE, decrypt, demoKeys, derive, encrypt, runTwins } from '../client'
+import type { BodyValues } from '../types'
+import { NOT_RUNNING, UNREACHABLE, startingSystems, validate } from '../client'
 
-const SEED = 'ab'.repeat(32)
-const NONCE = 'cd'.repeat(16)
+const BODY: BodyValues = { mass: 1, x: 0.97, y: -0.24, z: 0, vx: 0.47, vy: 0.43, vz: 0 }
 
 function stubFetch(response: Response | Error) {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => {
@@ -25,56 +25,44 @@ afterEach(() => {
 })
 
 describe('requests', () => {
-  it('gets the demo keys', async () => {
-    const keys = { seeds: ['demo seed 2'], nonces: [{ name: 'demo nonce 2', nonce: NONCE }] }
-    const fetch = stubFetch(json(keys))
-    expect(await demoKeys()).toEqual(keys)
-    expect(fetch).toHaveBeenCalledWith('/api/demo-keys', undefined)
+  it('gets the starting systems', async () => {
+    const systems = [{ name: 'figure eight', system: [BODY, BODY, BODY] }]
+    const fetch = stubFetch(json(systems))
+    expect(await startingSystems()).toEqual(systems)
+    expect(fetch).toHaveBeenCalledWith('/api/systems', undefined)
   })
 
-  it('posts a key as json in the body', async () => {
+  it('posts a system as json in the body', async () => {
     const fetch = stubFetch(json({}))
-    await derive({ key: { seed: SEED, nonce: NONCE } })
-    expect(fetch).toHaveBeenCalledWith('/api/derive', {
+    await validate({ system: [BODY, BODY, BODY] })
+    expect(fetch).toHaveBeenCalledWith('/api/validate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ key: { seed: SEED, nonce: NONCE } }),
+      body: JSON.stringify({ system: [BODY, BODY, BODY] }),
     })
-  })
-
-  it('posts to each endpoint without putting anything in the url', async () => {
-    const fetch = stubFetch(json({}))
-    await runTwins({ preset: 'figure eight' })
-    await encrypt({ key: { seed: SEED, nonce: NONCE }, message: 'hello' })
-    await decrypt({ key: { seed: SEED }, ciphertext: NONCE })
-    expect(fetch.mock.calls.map((call) => call[0])).toEqual([
-      '/api/run',
-      '/api/encrypt',
-      '/api/decrypt',
-    ])
   })
 })
 
 describe('errors', () => {
   it('reads the detail of an api error as a sentence', async () => {
-    stubFetch(json({ detail: 'seed must be 32 bytes' }, 400))
-    await expect(derive({ key: { seed: 'ab', nonce: NONCE } })).rejects.toThrow(
-      'Seed must be 32 bytes',
+    stubFetch(json({ detail: 'bodies 1 and 3 start within 1e-05 of each other' }, 422))
+    await expect(validate({ system: [BODY, BODY, BODY] })).rejects.toThrow(
+      'Bodies 1 and 3 start within 1e-05 of each other',
     )
   })
 
   it('says how to start the api when the proxy finds nothing listening', async () => {
     stubFetch(new Response('', { status: 502 }))
-    await expect(demoKeys()).rejects.toThrow(NOT_RUNNING)
+    await expect(startingSystems()).rejects.toThrow(NOT_RUNNING)
   })
 
   it('gives the status when an error is not the api reporting a problem', async () => {
     stubFetch(new Response('Internal Server Error', { status: 500 }))
-    await expect(demoKeys()).rejects.toThrow('The API failed with status 500')
+    await expect(startingSystems()).rejects.toThrow('The API failed with status 500')
   })
 
   it('says the server is unreachable when the request never gets an answer', async () => {
     stubFetch(new TypeError('Failed to fetch'))
-    await expect(demoKeys()).rejects.toThrow(UNREACHABLE)
+    await expect(startingSystems()).rejects.toThrow(UNREACHABLE)
   })
 })

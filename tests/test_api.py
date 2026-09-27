@@ -19,7 +19,7 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from numpy.typing import NDArray
 
-from threebody.api import DRAWN_MOVE, KEY_FORMS, SEED_FORMS, TWIN_RUN, app
+from threebody.api import DRAWN_MOVE, KEY_FORMS, SEED_FORMS, TWIN_RUN, app, rounded
 from threebody.chaos import perturb, phase_space_separation
 from threebody.cipher import decrypt, encrypt
 from threebody.config_files import DEFAULT_PARAMS
@@ -118,7 +118,7 @@ def assert_drawn_from(drawn: dict[str, Any], recorded: Steps) -> None:
     times = np.array(drawn['times'])
     kept = np.searchsorted(recorded.times, times)
     np.testing.assert_array_equal(recorded.times[kept], times)
-    np.testing.assert_array_equal(recorded.positions[kept], tracks(drawn['positions']))
+    np.testing.assert_array_equal(rounded(recorded.positions[kept]), tracks(drawn['positions']))
     assert (kept[0], kept[-1]) == (0, len(recorded.times) - 1)
     # and a step is left out only while every body stays within DRAWN_MOVE of the last drawn one
     for start, end in itertools.pairwise(kept):
@@ -143,6 +143,7 @@ def test_every_endpoint_is_a_plain_function_so_it_runs_in_the_threadpool() -> No
         '/api/derive',
         '/api/run',
         '/api/systems',
+        '/api/systems/random',
         '/api/validate',
         '/api/keyed/derive',
         '/api/keyed/encrypt',
@@ -187,8 +188,7 @@ def test_derive_gives_the_orbit_and_keystream_a_demo_key_makes(client: TestClien
     bodies = derive_bodies(seed, nonce, DEFAULT_SEEDING, DEFAULT_KEYSTREAM)
     window = run(bodies, sampling_window(DEFAULT_KEYSTREAM))
     assert derived['bodies'] == body_dicts(bodies)
-    np.testing.assert_array_equal(derived['trajectory']['times'], window.times)
-    np.testing.assert_array_equal(tracks(derived['trajectory']['positions']), window.positions)
+    np.testing.assert_array_equal(derived['sample_times'], window.times)
     assert derived['keystream'] == keystream_from_run(window, DEFAULT_KEYSTREAM).hex()
     assert (derived['extractor'], derived['bytes_per_sample']) == ('hashed', 32)
     assert derived['derive_seconds'] > 0.0
@@ -210,7 +210,7 @@ def test_each_sample_makes_bytes_per_sample_of_the_keystream(client: TestClient)
     derived = client.post('/api/derive', json={'key': DEMO_KEY}).json()
     stream = bytes.fromhex(derived['keystream'])
     per_sample = derived['bytes_per_sample']
-    assert len(stream) == len(derived['trajectory']['times']) * per_sample
+    assert len(stream) == len(derived['sample_times']) * per_sample
     bodies = [Body(**body) for body in derived['bodies']]
     first = first_samples(run(bodies, sampling_window(DEFAULT_KEYSTREAM)), 1)
     assert stream[:per_sample] == keystream_from_run(first, DEFAULT_KEYSTREAM)
@@ -481,6 +481,29 @@ def test_systems_lists_the_presets_and_each_demo_keys_derived_system(client: Tes
     ]
 
 
+def test_a_random_system_is_fresh_each_time_and_usable(client: TestClient) -> None:
+    first, second = (client.get('/api/systems/random').json() for _ in range(2))
+    assert first != second
+    for system in (first, second):
+        assert len(system) == 3
+        validated = client.post('/api/validate', json={'system': system}).json()
+        assert validated['verdict']['reason'] is None
+
+
+def test_a_random_system_is_drawn_again_until_validate_passes_and_its_seed_is_kept_back(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # recentered again, the first seed's system has a body leaving at the end of the window
+    seeds = iter([hashlib.sha256(bytes([13])).digest(), FAST_SEED])
+
+    def drawn(size: int) -> bytes:
+        return next(seeds) if size == 32 else NONCE
+
+    monkeypatch.setattr('secrets.token_bytes', drawn)
+    system = client.get('/api/systems/random').json()
+    assert system == body_dicts(derive_bodies(FAST_SEED, NONCE, DEFAULT_SEEDING, DEFAULT_KEYSTREAM))
+
+
 def test_validate_runs_the_recentered_system_on_the_keystream_schedule(
     client: TestClient,
 ) -> None:
@@ -490,9 +513,9 @@ def test_validate_runs_the_recentered_system_on_the_keystream_schedule(
     response = client.post('/api/validate', json={'system': body_dicts(shifted)})
     assert response.status_code == 200
     validated = response.json()
-    window = run(to_center_of_mass_frame(shifted), WINDOW)
-    np.testing.assert_array_equal(validated['trajectory']['times'], window.times)
-    np.testing.assert_array_equal(tracks(validated['trajectory']['positions']), window.positions)
+    window = run(to_center_of_mass_frame(shifted), WINDOW, record_steps=True)
+    np.testing.assert_array_equal(validated['sample_times'], window.times)
+    assert_drawn_from(validated['steps'], window.steps)
     assert validated['verdict'] == {'reason': None, 'body_index': None, 'time': None}
 
 
@@ -515,8 +538,9 @@ def test_validate_says_why_a_system_is_no_starting_point(
 ) -> None:
     validated = client.post('/api/validate', json={'system': body_dicts(bodies)}).json()
     assert validated['verdict'] == verdict
-    assert len(validated['trajectory']['times']) == samples
-    assert {len(track) for track in validated['trajectory']['positions']} == {3 * samples}
+    assert len(validated['sample_times']) == samples
+    steps = len(validated['steps']['times'])
+    assert {len(track) for track in validated['steps']['positions']} == {3 * steps}
 
 
 def test_validate_names_the_bodies_that_start_too_close(client: TestClient) -> None:
@@ -561,9 +585,7 @@ def test_keyed_derive_gives_both_orbits_their_separation_and_the_keystream(
     derived = response.json()
     bodies, rejections = derive_keyed(SECRET, NONCE, system, 1e-6, DEFAULT_PARAMS)
     public, keyed = run(to_center_of_mass_frame(system), WINDOW), run(bodies, WINDOW)
-    for name, trajectory in (('public', public), ('keyed', keyed)):
-        np.testing.assert_array_equal(derived[name]['times'], trajectory.times)
-        np.testing.assert_array_equal(tracks(derived[name]['positions']), trajectory.positions)
+    np.testing.assert_array_equal(derived['sample_times'], keyed.times)
     np.testing.assert_array_equal(derived['separation'], phase_space_separation(public, keyed))
     assert derived['keystream'] == keystream_from_run(keyed, DEFAULT_KEYSTREAM).hex()
     assert (derived['extractor'], derived['bytes_per_sample']) == ('hashed', 32)
@@ -801,7 +823,7 @@ def test_derive_draws_every_step_of_the_run_the_keystream_comes_from(client: Tes
     bodies = [Body(**body) for body in derived['bodies']]
     recorded = run(bodies, WINDOW, record_steps=True)
     assert_drawn_from(derived['steps'], recorded.steps)
-    assert len(derived['steps']['times']) > 2 * len(derived['trajectory']['times'])
+    assert len(derived['steps']['times']) > 2 * len(derived['sample_times'])
 
 
 def test_keyed_derive_draws_both_runs_and_thins_where_steps_crowd(client: TestClient) -> None:
@@ -821,4 +843,11 @@ def test_validate_draws_the_steps_up_to_a_stall(client: TestClient) -> None:
     validated = client.post('/api/validate', json={'system': body_dicts(STALLING_CANDIDATE)}).json()
     times = validated['steps']['times']
     assert times[0] == 10.0
-    assert times[-1] == validated['verdict']['time'] > validated['trajectory']['times'][-1]
+    assert times[-1] == validated['verdict']['time'] > validated['sample_times'][-1]
+
+
+def test_drawn_positions_keep_7_significant_digits_in_their_shortest_form() -> None:
+    values = np.array([0.97000436, -0.24308753, 1.2345678912, 0.0, 1.23456789e-5, 123456.789])
+    assert json.dumps(rounded(values).tolist()) == (
+        '[0.9700044, -0.2430875, 1.234568, 0.0, 1.234568e-05, 123456.8]'
+    )

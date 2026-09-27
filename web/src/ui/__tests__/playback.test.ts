@@ -4,26 +4,23 @@ import {
   advance,
   createPlayback,
   seek,
+  setRange,
   startPlayback,
   stepIndex,
   togglePlaying,
 } from '../playback'
 
-// uneven, as integrator steps are, crowding where a close pass would be
-const times = [10, 10.4, 11, 11.01, 11.02, 11.5, 13, 20]
-
 function started() {
   const playback = createPlayback()
-  startPlayback(playback, times)
+  startPlayback(playback, 10, 20)
   return playback
 }
 
 describe('playback', () => {
-  it('starts playing from the first step', () => {
+  it('starts playing from the start', () => {
     const playback = started()
     expect(playback.playing).toBe(true)
     expect(playback.time).toBe(10)
-    expect(stepIndex(playback)).toBe(0)
   })
 
   it('advances time smoothly at the playback rate', () => {
@@ -34,11 +31,10 @@ describe('playback', () => {
     expect(playback.time).toBeCloseTo(10 + 0.2 * TIME_PER_SECOND)
   })
 
-  it('stops at the last step', () => {
+  it('stops at the end', () => {
     const playback = started()
     advance(playback, 60)
     expect(playback.time).toBe(20)
-    expect(stepIndex(playback)).toBe(times.length - 1)
     expect(playback.playing).toBe(false)
   })
 
@@ -74,9 +70,26 @@ describe('playback', () => {
     expect(playback.time).toBe(11.2)
     expect(playback.playing).toBe(true)
   })
+
+  it('keeps its time and state when a new orbit covers it', () => {
+    const playback = started()
+    seek(playback, 14)
+    setRange(playback, 10, 30)
+    expect([playback.time, playback.playing]).toEqual([14, true])
+  })
+
+  it('pulls the time back inside a shorter orbit', () => {
+    const playback = started()
+    seek(playback, 18)
+    setRange(playback, 10, 16.6)
+    expect(playback.time).toBe(16.6)
+  })
 })
 
 describe('stepIndex', () => {
+  // uneven, as integrator steps are, crowding where a close pass would be
+  const times = [10, 10.4, 11, 11.01, 11.02, 11.5, 13, 20]
+
   it.each([
     [10, 0],
     [10.39, 0],
@@ -87,8 +100,6 @@ describe('stepIndex', () => {
     [19.99, 6],
     [20, 7],
   ])('at t = %f is the latest step at or before it, step %i', (time, index) => {
-    const playback = started()
-    seek(playback, time)
-    expect(stepIndex(playback)).toBe(index)
+    expect(stepIndex(times, time)).toBe(index)
   })
 })

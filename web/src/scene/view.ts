@@ -50,10 +50,10 @@ export function resizeView(view: OrbitView, width: number, height: number, inset
   camera.updateProjectionMatrix()
 }
 
+// leaves the camera where it is, so editing doesn't move it; resetCamera frames the new orbit
 export function showOrbit(view: OrbitView, masses: number[], tracks: number[][]): void {
   const region = regionOf(tracks)
-  for (const { sphere, trail } of view.bodies) view.scene.remove(sphere, trail)
-  disposeBodies(view.bodies)
+  clearOrbit(view)
   const colors = tracks.map((_, index) => cssValue(`--color-body-${index + 1}`))
   view.bodies = createBodies(masses, tracks, colors, region.radius)
   for (const { sphere, trail } of view.bodies) view.scene.add(sphere, trail)
@@ -62,7 +62,12 @@ export function showOrbit(view: OrbitView, masses: number[], tracks: number[][])
   view.grid = gridUnder(region)
   view.scene.add(view.grid)
   view.region = region
-  resetCamera(view)
+}
+
+export function clearOrbit(view: OrbitView): void {
+  for (const { sphere, trail } of view.bodies) view.scene.remove(sphere, trail)
+  disposeBodies(view.bodies)
+  view.bodies = []
 }
 
 export function showStep(view: OrbitView, stepIndex: number): void {

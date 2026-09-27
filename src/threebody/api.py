@@ -1,4 +1,5 @@
 import re
+import secrets
 import time
 from dataclasses import asdict
 
@@ -10,7 +11,7 @@ from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, Field
 
 from threebody.chaos import BodyField, perturb, phase_space_separation, run_twins
-from threebody.cipher import decrypt, encrypt
+from threebody.cipher import decrypt, encrypt, new_nonce
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keyed import (
     DEFAULT_SPREAD,
@@ -37,6 +38,8 @@ TWIN_RUN = RunConfig(duration=70.0, sample_interval=0.1)
 # a step is drawn once some body is this far from where the last drawn step had it, about a
 # tenth of a pixel at the starting framing, so only steps crowded closer than that are dropped
 DRAWN_MOVE = 1e-3
+# about what the float32 the browser draws with holds
+DRAWN_DIGITS = 7
 # a velocity, as in the controls notebook, since nudging the figure eight's positions by 1e-14
 # stalls ias15 at t = 0
 NUDGED_BODY = 0
@@ -139,8 +142,9 @@ class SampledPositions(BaseModel):
 
 class Derivation(BaseModel):
     bodies: list[BodyValues]
-    trajectory: SampledPositions
-    # every ias15 step of the same run from the first sample on, to draw
+    # the keystream's samples, which every ias15 step of the same run from the first one on
+    # passes through, to draw
+    sample_times: list[float]
     steps: SampledPositions
     keystream: str
     extractor: Extractor
@@ -182,15 +186,14 @@ class Verdict(BaseModel):
 class Validation(BaseModel):
     # the recentered system on the keystream's schedule, as keyed derivation runs it, up to any
     # stall
-    trajectory: SampledPositions
+    sample_times: list[float]
     steps: SampledPositions
     verdict: Verdict
 
 
 class KeyedDerivation(BaseModel):
     # both on the keystream's schedule, the public one recentered as keyed derivation runs it
-    public: SampledPositions
-    keyed: SampledPositions
+    sample_times: list[float]
     public_steps: SampledPositions
     keyed_steps: SampledPositions
     # phase space distance between the two at each sample
@@ -321,7 +324,17 @@ def drawn_steps(trajectory: Trajectory) -> SampledPositions:
     for index in range(len(steps.times)):
         if not kept or index == last or np.abs(flat[index] - flat[kept[-1]]).max() >= DRAWN_MOVE:
             kept.append(index)
-    return sampled_positions(Steps(times=steps.times[kept], positions=steps.positions[kept]))
+    return sampled_positions(
+        Steps(times=steps.times[kept], positions=rounded(steps.positions[kept]))
+    )
+
+
+def rounded(values: NDArray[np.float64]) -> NDArray[np.float64]:
+    # as the double closest to the rounded decimal, so json writes the short form
+    nonzero = values != 0.0
+    magnitudes = np.floor(np.log10(np.abs(values), where=nonzero, out=np.zeros_like(values)))
+    scales = 10.0 ** (DRAWN_DIGITS - 1 - magnitudes)
+    return np.rint(values * scales) / scales
 
 
 @app.get('/api/health')
@@ -353,7 +366,7 @@ def derive(request: DeriveRequest) -> Derivation:
     window = run(bodies, sampling_window(params.keystream), record_steps=True)
     return Derivation(
         bodies=body_values(bodies),
-        trajectory=sampled_positions(window),
+        sample_times=window.times.tolist(),
         steps=drawn_steps(window),
         keystream=keystream_from_run(window, params.keystream).hex(),
         extractor=params.keystream.extractor,
@@ -390,6 +403,19 @@ def starting_systems() -> list[StartingSystem]:
     return [StartingSystem(name=name, system=body_values(bodies)) for name, bodies in named.items()]
 
 
+@app.get('/api/systems/random')
+def random_system() -> list[BodyValues]:
+    params = DEFAULT_PARAMS
+    # the seed and nonce never leave here; validate recenters again, and the rounding that moves
+    # changes a chaotic run enough that about 1 in 8 derived systems escapes there, so those are
+    # drawn again
+    while True:
+        seed = secrets.token_bytes(SEED_SIZE)
+        bodies = derive_bodies(seed, new_nonce(), params.seeding, params.keystream)
+        if checked_public(bodies, params)[1].reason is None:
+            return body_values(bodies)
+
+
 @app.post('/api/validate')
 def validate(request: SystemRequest) -> Validation:
     params = DEFAULT_PARAMS
@@ -400,7 +426,7 @@ def validate(request: SystemRequest) -> Validation:
         raise refused(error) from None
     finite(trajectory.positions)
     return Validation(
-        trajectory=sampled_positions(trajectory),
+        sample_times=trajectory.times.tolist(),
         steps=drawn_steps(trajectory),
         verdict=Verdict(**asdict(verdict)),
     )
@@ -423,8 +449,7 @@ def keyed_derive(request: KeyedDeriveRequest) -> KeyedDerivation:
     public, _ = checked_public(system, params)
     keyed = run(bodies, sampling_window(params.keystream), record_steps=True)
     return KeyedDerivation(
-        public=sampled_positions(public),
-        keyed=sampled_positions(keyed),
+        sample_times=keyed.times.tolist(),
         public_steps=drawn_steps(public),
         keyed_steps=drawn_steps(keyed),
         separation=phase_space_separation(public, keyed).tolist(),
