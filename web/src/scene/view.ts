@@ -1,6 +1,7 @@
 import { Color, GridHelper, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { type BodyMeshes, createBodies, disposeBodies, placeBodies } from './bodies'
+import type { SampledPositions } from '../api/types'
+import { type Orbit, createOrbit, disposeOrbit, placeOrbit } from './bodies'
 import { type Insets, type Region, fitDistance, regionOf } from './framing'
 
 export type OrbitView = {
@@ -11,8 +12,11 @@ export type OrbitView = {
   grid: GridHelper
   region: Region
   insets: Insets
-  bodies: BodyMeshes[]
+  orbits: Orbit[]
 }
+
+// a run's steps to draw, faint when another orbit is the one that counts
+export type Drawn = { steps: SampledPositions; faint: boolean }
 
 const FIELD_OF_VIEW = 40
 const FRAME_MARGIN = 1.1
@@ -31,7 +35,7 @@ export function createView(canvas: HTMLCanvasElement, region: Region, insets: In
   const controls = new OrbitControls(camera, canvas)
   const grid = gridUnder(region)
   scene.add(grid)
-  const view = { renderer, scene, camera, controls, grid, region, insets, bodies: [] }
+  const view = { renderer, scene, camera, controls, grid, region, insets, orbits: [] }
   resizeView(view, canvas.clientWidth, canvas.clientHeight, insets)
   resetCamera(view)
   return view
@@ -51,12 +55,16 @@ export function resizeView(view: OrbitView, width: number, height: number, inset
 }
 
 // leaves the camera where it is, so editing doesn't move it; resetCamera frames the new orbit
-export function showOrbit(view: OrbitView, masses: number[], tracks: number[][]): void {
-  const region = regionOf(tracks)
-  clearOrbit(view)
-  const colors = tracks.map((_, index) => cssValue(`--color-body-${index + 1}`))
-  view.bodies = createBodies(masses, tracks, colors, region.radius)
-  for (const { sphere, trail } of view.bodies) view.scene.add(sphere, trail)
+export function showOrbits(view: OrbitView, masses: number[], drawn: Drawn[]): void {
+  const region = regionOf(drawn.flatMap(({ steps }) => steps.positions))
+  clearOrbits(view)
+  const colors = masses.map((_, index) => cssValue(`--color-body-${index + 1}`))
+  view.orbits = drawn.map(({ steps, faint }) =>
+    createOrbit(masses, steps.times, steps.positions, colors, region.radius, faint),
+  )
+  for (const orbit of view.orbits) {
+    for (const { sphere, trail } of orbit.bodies) view.scene.add(sphere, trail)
+  }
   view.scene.remove(view.grid)
   view.grid.dispose()
   view.grid = gridUnder(region)
@@ -64,14 +72,16 @@ export function showOrbit(view: OrbitView, masses: number[], tracks: number[][])
   view.region = region
 }
 
-export function clearOrbit(view: OrbitView): void {
-  for (const { sphere, trail } of view.bodies) view.scene.remove(sphere, trail)
-  disposeBodies(view.bodies)
-  view.bodies = []
+export function clearOrbits(view: OrbitView): void {
+  for (const orbit of view.orbits) {
+    for (const { sphere, trail } of orbit.bodies) view.scene.remove(sphere, trail)
+    disposeOrbit(orbit)
+  }
+  view.orbits = []
 }
 
-export function showStep(view: OrbitView, stepIndex: number): void {
-  placeBodies(view.bodies, stepIndex)
+export function showTime(view: OrbitView, time: number): void {
+  for (const orbit of view.orbits) placeOrbit(orbit, time)
 }
 
 export function resetCamera(view: OrbitView): void {

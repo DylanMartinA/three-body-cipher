@@ -46,15 +46,3 @@ export function togglePlaying(playback: Playback): void {
 export function seek(playback: Playback, time: number): void {
   playback.time = time
 }
-
-// the latest step at or before the time, so bodies are only ever where the run put them
-export function stepIndex(times: number[], time: number): number {
-  let low = 0
-  let high = times.length - 1
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2)
-    if (times[middle] <= time) low = middle
-    else high = middle - 1
-  }
-  return low
-}
