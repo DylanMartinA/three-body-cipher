@@ -105,6 +105,26 @@ select:disabled {
   accent-color: var(--color-text);
 }
 
+.bar-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.bar-label select {
+  padding-right: var(--space-1);
+}
+
+.bar .separation {
+  min-width: 7ch;
+  font-family: var(--font-mono);
+  font-size: var(--text-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
 .bar .time {
   min-width: 8ch;
   font-family: var(--font-mono);

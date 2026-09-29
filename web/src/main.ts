@@ -9,6 +9,7 @@ import type {
   StartingSystem,
   Validation,
 } from './api/types'
+import { stepIndex } from './scene/bodies'
 import type { Insets } from './scene/framing'
 import {
   type Drawn,
@@ -20,7 +21,7 @@ import {
   showOrbits,
   showTime,
 } from './scene/view'
-import { createBar, disablePlayback, showPlayback } from './ui/bar'
+import { DEFAULT_SPREAD, createBar, disablePlayback, showPlayback, showSeparation } from './ui/bar'
 import { createEditor, showSystem } from './ui/editor'
 import { type Key, createKeys, masked } from './ui/keys'
 import { advance, createPlayback, setRange, startPlayback } from './ui/playback'
@@ -46,7 +47,7 @@ function insets(): Insets {
 }
 
 const playback = createPlayback()
-const bar = createBar(barElement, playback, () => resetCamera(view))
+const bar = createBar(barElement, playback, () => resetCamera(view), spreadChanged)
 // about the size of an orbit, until one arrives
 const view = createView(canvas, { center: new Vector3(), radius: 2 }, insets())
 
@@ -62,6 +63,7 @@ function frame(now: number): void {
     showTime(view, playback.time)
     showPlayback(bar, playback)
   }
+  showSeparation(bar, separationAt(playback.time))
   renderView(view)
   requestAnimationFrame(frame)
 }
@@ -88,6 +90,24 @@ createKeys(
   },
   (text, failed) => showStatus(status, text, failed),
 )
+
+// a power of ten the bar offers, sent with every keyed derive
+let spread = DEFAULT_SPREAD
+
+function spreadChanged(next: number): void {
+  spread = next
+  if (key === null) return
+  keyed = null
+  draw()
+  deriveKeyed()
+}
+
+// at the latest sample, since the api measures it only there
+function separationAt(time: number): number | null {
+  if (keyed === null) return null
+  const { sample_times, separation } = keyed.derivation
+  return separation[stepIndex(sample_times, time)]
+}
 
 // what the system is called in the summary and status: a starting system's name, or
 // "Random system", either with ", edited" once changed
@@ -192,7 +212,7 @@ async function runCheck(system: BodyValues[]): Promise<void> {
 // whenever the key or the system changes, while a key is set
 function deriveKeyed(): void {
   if (key === null || settled === null) return
-  const request = { system: settled, secret: key.secret, nonce: key.nonce }
+  const request = { system: settled, secret: key.secret, spread, nonce: key.nonce }
   if (deriving) waitingDerive = request
   else void runDerive(request)
 }

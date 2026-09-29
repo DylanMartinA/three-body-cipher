@@ -1,12 +1,23 @@
 import { type Playback, seek, togglePlaying } from './playback'
 
-export type Bar = { toggle: HTMLButtonElement; slider: HTMLInputElement; time: HTMLElement }
+export type Bar = {
+  toggle: HTMLButtonElement
+  slider: HTMLInputElement
+  time: HTMLElement
+  spread: HTMLSelectElement
+  separation: HTMLElement
+}
+
+// what src/threebody/keyed.py allows, from its 1e-7 minimum up, as powers of ten
+export const SPREADS = [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1]
+export const DEFAULT_SPREAD = 1e-6
 
 // the controls stay disabled until showPlayback has an orbit to show
 export function createBar(
   container: HTMLElement,
   playback: Playback,
   onResetView: () => void,
+  onSpread: (spread: number) => void,
 ): Bar {
   const toggle = document.createElement('button')
   toggle.type = 'button'
@@ -38,13 +49,38 @@ export function createBar(
   const time = document.createElement('span')
   time.className = 'time'
 
+  const spread = document.createElement('select')
+  for (const value of SPREADS) {
+    const option = document.createElement('option')
+    option.value = String(value)
+    option.text = value.toExponential(0)
+    spread.append(option)
+  }
+  spread.value = String(DEFAULT_SPREAD)
+  spread.addEventListener('change', () => onSpread(Number(spread.value)))
+  const spreadLabel = document.createElement('label')
+  spreadLabel.className = 'bar-label'
+  spreadLabel.append('Spread', spread)
+
+  const separationLabel = document.createElement('span')
+  separationLabel.className = 'bar-label'
+  const separation = document.createElement('span')
+  separation.className = 'separation'
+  separationLabel.append('Separation', separation)
+  showSeparation({ separation }, null)
+
   const resetView = document.createElement('button')
   resetView.type = 'button'
   resetView.textContent = 'Reset view'
   resetView.addEventListener('click', onResetView)
 
-  container.append(toggle, slider, time, resetView)
-  return { toggle, slider, time }
+  container.append(toggle, slider, time, spreadLabel, separationLabel, resetView)
+  return { toggle, slider, time, spread, separation }
+}
+
+// null while there is no keyed orbit to compare with the public one
+export function showSeparation(bar: Pick<Bar, 'separation'>, value: number | null): void {
+  bar.separation.textContent = value === null ? '–' : value.toExponential(1)
 }
 
 // while there is no orbit to play
