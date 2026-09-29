@@ -6,7 +6,6 @@ import {
   seek,
   setRange,
   startPlayback,
-  stepIndex,
   togglePlaying,
 } from '../playback'
 
@@ -83,23 +82,5 @@ describe('playback', () => {
     seek(playback, 18)
     setRange(playback, 10, 16.6)
     expect(playback.time).toBe(16.6)
-  })
-})
-
-describe('stepIndex', () => {
-  // uneven, as integrator steps are, crowding where a close pass would be
-  const times = [10, 10.4, 11, 11.01, 11.02, 11.5, 13, 20]
-
-  it.each([
-    [10, 0],
-    [10.39, 0],
-    [10.4, 1],
-    [11.015, 3],
-    [11.02, 4],
-    [12.9, 5],
-    [19.99, 6],
-    [20, 7],
-  ])('at t = %f is the latest step at or before it, step %i', (time, index) => {
-    expect(stepIndex(times, time)).toBe(index)
   })
 })

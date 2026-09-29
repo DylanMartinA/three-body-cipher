@@ -1,16 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { type Bar, createBar, showPlayback } from '../bar'
+import { type Bar, createBar, showPlayback, showSeparation } from '../bar'
 import { type Playback, createPlayback, startPlayback } from '../playback'
 
 let playback: Playback
 let bar: Bar
 let onResetView: () => void
+let onSpread: ReturnType<typeof vi.fn<(spread: number) => void>>
 
 beforeEach(() => {
   document.body.innerHTML = ''
   playback = createPlayback()
   onResetView = vi.fn()
-  bar = createBar(document.body, playback, onResetView)
+  onSpread = vi.fn<(spread: number) => void>()
+  bar = createBar(document.body, playback, onResetView, onSpread)
 })
 
 function loaded() {
@@ -71,5 +73,29 @@ describe('showPlayback', () => {
     playback.playing = false
     showPlayback(bar, playback)
     expect(bar.toggle.textContent).toBe('Play')
+  })
+})
+
+describe('spread', () => {
+  it('offers powers of ten from 1e-7 to 1e-1, starting at 1e-6', () => {
+    const options = [...bar.spread.options].map((option) => option.text)
+    expect(options).toEqual(['1e-7', '1e-6', '1e-5', '1e-4', '1e-3', '1e-2', '1e-1'])
+    expect(bar.spread.value).toBe('0.000001')
+  })
+
+  it('hands on the spread chosen', () => {
+    bar.spread.value = '0.001'
+    bar.spread.dispatchEvent(new Event('change'))
+    expect(onSpread).toHaveBeenCalledWith(1e-3)
+  })
+})
+
+describe('showSeparation', () => {
+  it('shows a dash until there is a keyed orbit, then two significant figures', () => {
+    expect(bar.separation.textContent).toBe('–')
+    showSeparation(bar, 0.000123456)
+    expect(bar.separation.textContent).toBe('1.2e-4')
+    showSeparation(bar, null)
+    expect(bar.separation.textContent).toBe('–')
   })
 })

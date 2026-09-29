@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyRadius, createBodies, placeBodies } from '../bodies'
+import { bodyRadius, createOrbit, placeOrbit, stepIndex } from '../bodies'
 
 describe('bodyRadius', () => {
   it('scales with the orbit', () => {
@@ -11,23 +11,46 @@ describe('bodyRadius', () => {
   })
 })
 
-describe('placeBodies', () => {
+describe('stepIndex', () => {
+  // uneven, as integrator steps are, crowding where a close pass would be
+  const times = [10, 10.4, 11, 11.01, 11.02, 11.5, 13, 20]
+
+  it.each([
+    [10, 0],
+    [10.39, 0],
+    [10.4, 1],
+    [11.015, 3],
+    [11.02, 4],
+    [12.9, 5],
+    [19.99, 6],
+    [20, 7],
+  ])('at t = %f is the latest step at or before it, step %i', (time, index) => {
+    expect(stepIndex(times, time)).toBe(index)
+  })
+})
+
+describe('placeOrbit', () => {
   const tracks = [
     [0, 0, 0, 1, 2, 3, 4, 5, 6],
     [9, 9, 9, 8, 8, 8, 7, 7, 7],
   ]
-  const bodies = createBodies([1, 2], tracks, ['#ffffff', '#000000'], 1)
+  const times = [10, 10.3, 11]
 
-  it('puts each sphere at its sample', () => {
-    placeBodies(bodies, 1)
-    expect(bodies.map((body) => body.sphere.position.toArray())).toEqual([
+  it('puts each sphere at its latest step and draws its trail up to it', () => {
+    const orbit = createOrbit([1, 2], times, tracks, ['#ffffff', '#000000'], 1, false)
+    placeOrbit(orbit, 10.9)
+    expect(orbit.bodies.map((body) => body.sphere.position.toArray())).toEqual([
       [1, 2, 3],
       [8, 8, 8],
     ])
+    expect(orbit.bodies.map((body) => body.trail.geometry.drawRange.count)).toEqual([2, 2])
   })
 
-  it('draws each trail up to and including the sample', () => {
-    placeBodies(bodies, 2)
-    expect(bodies.map((body) => body.trail.geometry.drawRange.count)).toEqual([3, 3])
+  it('draws a faint orbit see-through, in the same colors', () => {
+    const faint = createOrbit([1, 2], times, tracks, ['#ffffff', '#000000'], 1, true)
+    const bright = createOrbit([1, 2], times, tracks, ['#ffffff', '#000000'], 1, false)
+    expect(faint.bodies[0].trail.material.opacity).toBeLessThan(1)
+    expect(bright.bodies[0].trail.material.opacity).toBe(1)
+    expect(faint.bodies[1].sphere.material.color.getHexString()).toBe('000000')
   })
 })

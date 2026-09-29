@@ -38,3 +38,30 @@ export type Validation = {
   steps: SampledPositions
   verdict: Verdict
 }
+
+export type Extractor = 'raw' | 'hashed'
+
+export type KeyedDeriveRequest = {
+  system: BodyValues[]
+  // 32 bytes as hex
+  secret: string
+  // 1e-6 when left out
+  spread?: number
+  // 16 bytes as hex
+  nonce: string
+}
+
+export type KeyedDerivation = {
+  // both runs on the keystream's schedule, the public one recentered as keyed derivation runs it
+  sample_times: number[]
+  public_steps: SampledPositions
+  keyed_steps: SampledPositions
+  // phase space distance between the two at each sample
+  separation: number[]
+  keystream: string
+  extractor: Extractor
+  // sample i made keystream bytes i * bytes_per_sample up to the next sample's
+  bytes_per_sample: number
+  rejections: Rejection[]
+  derive_seconds: number
+}

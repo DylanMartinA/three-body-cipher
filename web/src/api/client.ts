@@ -1,4 +1,11 @@
-import type { BodyValues, StartingSystem, SystemRequest, Validation } from './types'
+import type {
+  BodyValues,
+  KeyedDerivation,
+  KeyedDeriveRequest,
+  StartingSystem,
+  SystemRequest,
+  Validation,
+} from './types'
 
 export const NOT_RUNNING = 'The API is not running. Start it with uv run threebody serve'
 export const UNREACHABLE = 'Could not reach the server'
@@ -14,6 +21,10 @@ export function randomSystem(): Promise<BodyValues[]> {
 
 export function validate(body: SystemRequest): Promise<Validation> {
   return request('/api/validate', body)
+}
+
+export function keyedDerive(body: KeyedDeriveRequest): Promise<KeyedDerivation> {
+  return request('/api/keyed/derive', body)
 }
 
 // keys and messages only ever travel in a POST body, never in the url
