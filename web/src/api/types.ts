@@ -65,3 +65,11 @@ export type KeyedDerivation = {
   rejections: Rejection[]
   derive_seconds: number
 }
+
+export type KeyedEncryptRequest = KeyedDeriveRequest & { message: string }
+
+export type Sealed = {
+  // the keyed cipher's header, which holds the nonce, spread and public system, then the message
+  // xored with the keystream, all as hex
+  ciphertext: string
+}

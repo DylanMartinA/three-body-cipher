@@ -12,6 +12,7 @@
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --text-small: 11px;
   --text-medium: 13px;
+  --line-small: 16px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -302,6 +303,69 @@ select:disabled {
 .key-row input[aria-invalid='true'] {
   border-style: dashed;
   border-color: var(--color-text);
+}
+
+.message-text {
+  display: block;
+  width: 100%;
+  padding: var(--space-2);
+  font: inherit;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  resize: none;
+}
+
+.message-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.message-note {
+  font-size: var(--text-small);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.value-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.value-label {
+  flex: 1;
+  font-size: var(--text-small);
+  color: var(--color-muted);
+}
+
+.value-size {
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted);
+}
+
+/* a fixed number of lines however long the value, since Copy takes all of it */
+.panel .value-lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  height: calc(3 * var(--line-small));
+  margin-top: var(--space-1);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+  line-height: var(--line-small);
+  color: var(--color-text);
+}
+
+.value-lines.hex {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .body-1 {
