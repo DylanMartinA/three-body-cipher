@@ -1,10 +1,18 @@
 import './style.css'
-import { keyedDerive, keyedEncrypt, randomSystem, startingSystems, validate } from './api/client'
+import {
+  keyedDecrypt,
+  keyedDerive,
+  keyedEncrypt,
+  randomSystem,
+  startingSystems,
+  validate,
+} from './api/client'
 import { createQueue, enqueue } from './api/queue'
 import type {
   BodyValues,
   KeyedDerivation,
   KeyedDeriveRequest,
+  KeyedOpened,
   Sealed,
   StartingSystem,
   Validation,
@@ -12,10 +20,16 @@ import type {
 import { type Checked, type Keyed, createStage, drawOrbits, runFrames } from './drawing'
 import { stepIndex } from './scene/bodies'
 import { resetCamera } from './scene/view'
-import { DEFAULT_SPREAD, createBar, showSeparation } from './ui/bar'
+import { DEFAULT_SPREAD, createBar, showSeparation, showSpread } from './ui/bar'
 import { createEditor, showSystem } from './ui/editor'
 import { type Key, createKeys, freshNonce, masked, showNonce } from './ui/keys'
-import { createMessage, messageBytes, showCiphertext, showEncrypt } from './ui/message'
+import {
+  createMessage,
+  messageBytes,
+  showActions,
+  showCiphertext,
+  showDecrypted,
+} from './ui/message'
 import { createPlayback } from './ui/playback'
 import { createSections, showSummary } from './ui/sections'
 import { type SystemPicker, createSystemPicker, sentence, showOther } from './ui/systemPicker'
@@ -54,7 +68,13 @@ const keys = createKeys(
   },
   report,
 )
-const message = createMessage(sections.message.body, messageEdited, encrypt, report)
+const message = createMessage(
+  sections.message.body,
+  messageEdited,
+  encrypt,
+  (ciphertext) => void decrypt(ciphertext),
+  report,
+)
 
 // a power of ten the bar offers, sent with every keyed derive
 let spread = DEFAULT_SPREAD
@@ -89,6 +109,7 @@ const usedNonces = new Set<string>()
 // a message to encrypt once the keyed orbit for a fresh nonce is derived
 let waitingMessage: string | null = null
 let encrypting = false
+let decrypting = false
 
 const checks = createQueue((system: BodyValues[]) => validate({ system }), checkAnswered)
 const derives = createQueue((request: KeyedDeriveRequest) => {
@@ -100,8 +121,13 @@ function systemEdited(system: BodyValues[], isSettled: boolean): void {
   name = name.endsWith(', edited') ? name : `${name}, edited`
   showOther(picker, name)
   window.clearTimeout(settleTimer)
-  if (isSettled) check(system)
-  else settleTimer = window.setTimeout(() => check(system), SETTLE_MS)
+  if (isSettled) settle(system)
+  else settleTimer = window.setTimeout(() => settle(system), SETTLE_MS)
+}
+
+// a release right after a pause would send the same system again
+function settle(system: BodyValues[]): void {
+  if (JSON.stringify(system) !== checkedSystem) check(system)
 }
 
 function startFrom(system: BodyValues[]): void {
@@ -129,13 +155,10 @@ async function pickRandom(): Promise<void> {
 }
 
 function check(system: BodyValues[]): void {
-  // a release right after a pause would send the same system again
-  const sent = JSON.stringify(system)
-  if (sent === checkedSystem) return
-  checkedSystem = sent
+  checkedSystem = JSON.stringify(system)
   settled = system
   keyed = null
-  showEncryptState()
+  showActionState()
   // with a key set, the keyed orbit's progress has the status line
   if (key === null) showStatus(status, `Checking ${name.toLowerCase()}`, false)
   enqueue(checks, system)
@@ -164,7 +187,7 @@ function checkAnswered(system: BodyValues[], answer: Validation | Error): void {
 function rederive(): void {
   keyed = null
   draw()
-  showEncryptState()
+  showActionState()
   deriveKeyed()
 }
 
@@ -179,12 +202,12 @@ function deriveAnswered(request: KeyedDeriveRequest, answer: KeyedDerivation | E
   if (answer instanceof Error) {
     showStatus(status, answer.message, true)
     waitingMessage = null
-    showEncryptState()
+    showActionState()
     return
   }
   keyed = { request, derivation: answer }
   draw()
-  showEncryptState()
+  showActionState()
   if (waitingMessage === null) {
     showStatus(status, derivedText(answer), false)
     return
@@ -207,14 +230,14 @@ function showKeySummary({ secret, nonce }: Key): void {
 
 function messageEdited(): void {
   showSummary(sections.message, message.text.value || 'Empty')
-  showEncryptState()
+  showActionState()
 }
 
-function showEncryptState(): void {
-  showEncrypt(message, {
+function showActionState(): void {
+  showActions(message, {
     keySet: key !== null,
     cap: keyed === null ? null : keyed.derivation.keystream.length / 2,
-    busy: encrypting || waitingMessage !== null,
+    busy: encrypting || waitingMessage !== null || decrypting,
   })
 }
 
@@ -240,7 +263,7 @@ async function sendEncrypt(
 ): Promise<void> {
   usedNonces.add(request.nonce)
   encrypting = true
-  showEncryptState()
+  showActionState()
   showProgress(status, 'Encrypting')
   let answer: Sealed | Error
   try {
@@ -249,7 +272,7 @@ async function sendEncrypt(
     answer = error as Error
   }
   encrypting = false
-  showEncryptState()
+  showActionState()
   if (answer instanceof Error) {
     showStatus(status, answer.message, true)
     return
@@ -260,12 +283,45 @@ async function sendEncrypt(
   showStatus(status, afterFreshNonce ? `${encrypted} with a fresh nonce` : encrypted, false)
 }
 
+// with the current secret key; the header's system, spread and nonce then derive the keyed orbit,
+// which with the wrong key is that key's orbit
+async function decrypt(ciphertext: string): Promise<void> {
+  if (key === null) return
+  decrypting = true
+  showActionState()
+  showProgress(status, 'Decrypting')
+  let answer: KeyedOpened | Error
+  try {
+    answer = await keyedDecrypt({ secret: key.secret, ciphertext })
+  } catch (error) {
+    answer = error as Error
+  }
+  decrypting = false
+  showActionState()
+  // a malformed or tampered header comes back as the error's message
+  if (answer instanceof Error) {
+    showDecrypted(message, null)
+    showStatus(status, answer.message, true)
+    return
+  }
+  showDecrypted(message, answer)
+  key = { ...key, nonce: answer.nonce }
+  usedNonces.add(answer.nonce)
+  showNonce(keys, answer.nonce)
+  showKeySummary(key)
+  spread = answer.spread
+  showSpread(bar, answer.spread)
+  name = 'System from the ciphertext'
+  showOther(picker, name)
+  startFrom(answer.system)
+}
+
 function draw(): void {
   if (drawOrbits(stage, checked, keyed, key !== null, fresh)) fresh = false
 }
 
 async function start(): Promise<void> {
-  showEncryptState()
+  showActionState()
   showStatus(status, 'Loading starting systems', false)
   try {
     const systems = await startingSystems()

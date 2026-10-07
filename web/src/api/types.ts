@@ -73,3 +73,19 @@ export type Sealed = {
   // xored with the keystream, all as hex
   ciphertext: string
 }
+
+export type KeyedDecryptRequest = {
+  // the nonce, spread and public system are in the ciphertext's header
+  secret: string
+  ciphertext: string
+}
+
+export type KeyedOpened = {
+  plaintext: string
+  // true when the bytes aren't utf-8, as a wrong key almost always gives, and plaintext is their hex
+  hex: boolean
+  // from the ciphertext's header, so the app can show the orbits it came from
+  system: BodyValues[]
+  spread: number
+  nonce: string
+}
