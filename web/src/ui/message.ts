@@ -107,8 +107,12 @@ export function showDecrypted(message: Message, opened: KeyedOpened | null): voi
     decrypted.copy.disabled = true
     return
   }
-  const { plaintext } = opened
-  showValue(decrypted, plaintext, hex ? plaintext.length / 2 : messageBytes(plaintext))
+  showValue(decrypted, opened.plaintext, plaintextBytes(opened))
+}
+
+// a plaintext that isn't text comes as hex
+export function plaintextBytes({ plaintext, hex }: KeyedOpened): number {
+  return hex ? plaintext.length / 2 : messageBytes(plaintext)
 }
 
 function showValue(block: Copyable, value: string, bytes: number): void {

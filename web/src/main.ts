@@ -23,9 +23,11 @@ import { resetCamera } from './scene/view'
 import { DEFAULT_SPREAD, createBar, showSeparation, showSpread } from './ui/bar'
 import { createEditor, showSystem } from './ui/editor'
 import { type Key, createKeys, freshNonce, masked, showNonce } from './ui/keys'
+import { createKeystream, fillTo, markMessage, showKeystream } from './ui/keystream'
 import {
   createMessage,
   messageBytes,
+  plaintextBytes,
   showActions,
   showCiphertext,
   showDecrypted,
@@ -46,7 +48,6 @@ const barElement = document.getElementById('bar') as HTMLElement
 const playback = createPlayback()
 const bar = createBar(barElement, playback, () => resetCamera(stage.view), spreadChanged)
 const stage = createStage(canvas, panel, barElement, playback, bar)
-runFrames(stage, (time) => showSeparation(bar, separationAt(time)))
 
 const sections = createSections(panel)
 const status = createStatus(panel)
@@ -75,6 +76,11 @@ const message = createMessage(
   (ciphertext) => void decrypt(ciphertext),
   report,
 )
+const keystream = createKeystream(sections.message.body)
+runFrames(stage, (time) => {
+  showSeparation(bar, separationAt(time))
+  fillTo(keystream, time)
+})
 
 // a power of ten the bar offers, sent with every keyed derive
 let spread = DEFAULT_SPREAD
@@ -230,6 +236,7 @@ function showKeySummary({ secret, nonce }: Key): void {
 
 function messageEdited(): void {
   showSummary(sections.message, message.text.value || 'Empty')
+  markMessage(keystream, messageBytes(message.text.value))
   showActionState()
 }
 
@@ -279,6 +286,7 @@ async function sendEncrypt(
   }
   showCiphertext(message, answer.ciphertext)
   const bytes = messageBytes(text)
+  markMessage(keystream, bytes)
   const encrypted = `Encrypted ${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`
   showStatus(status, afterFreshNonce ? `${encrypted} with a fresh nonce` : encrypted, false)
 }
@@ -305,6 +313,7 @@ async function decrypt(ciphertext: string): Promise<void> {
     return
   }
   showDecrypted(message, answer)
+  markMessage(keystream, plaintextBytes(answer))
   key = { ...key, nonce: answer.nonce }
   usedNonces.add(answer.nonce)
   showNonce(keys, answer.nonce)
@@ -316,8 +325,10 @@ async function decrypt(ciphertext: string): Promise<void> {
   startFrom(answer.system)
 }
 
+// the keystream bits go with the keyed orbit drawn
 function draw(): void {
   if (drawOrbits(stage, checked, keyed, key !== null, fresh)) fresh = false
+  showKeystream(keystream, keyed === null ? null : keyed.derivation)
 }
 
 async function start(): Promise<void> {
