@@ -78,6 +78,18 @@ export function createBar(
   return { toggle, slider, time, spread, separation }
 }
 
+// a ciphertext's header can hold any spread keyed derivation allows, not only the ones offered
+export function showSpread(bar: Bar, spread: number): void {
+  const value = String(spread)
+  if (![...bar.spread.options].some((option) => option.value === value)) {
+    const option = document.createElement('option')
+    option.value = value
+    option.text = spread.toExponential()
+    bar.spread.append(option)
+  }
+  bar.spread.value = value
+}
+
 // null while there is no keyed orbit to compare with the public one
 export function showSeparation(bar: Pick<Bar, 'separation'>, value: number | null): void {
   bar.separation.textContent = value === null ? '–' : value.toExponential(1)

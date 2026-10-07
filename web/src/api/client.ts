@@ -1,7 +1,11 @@
 import type {
   BodyValues,
   KeyedDerivation,
+  KeyedDecryptRequest,
   KeyedDeriveRequest,
+  KeyedEncryptRequest,
+  KeyedOpened,
+  Sealed,
   StartingSystem,
   SystemRequest,
   Validation,
@@ -25,6 +29,14 @@ export function validate(body: SystemRequest): Promise<Validation> {
 
 export function keyedDerive(body: KeyedDeriveRequest): Promise<KeyedDerivation> {
   return request('/api/keyed/derive', body)
+}
+
+export function keyedEncrypt(body: KeyedEncryptRequest): Promise<Sealed> {
+  return request('/api/keyed/encrypt', body)
+}
+
+export function keyedDecrypt(body: KeyedDecryptRequest): Promise<KeyedOpened> {
+  return request('/api/keyed/decrypt', body)
 }
 
 // keys and messages only ever travel in a POST body, never in the url

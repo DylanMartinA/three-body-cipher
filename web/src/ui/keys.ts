@@ -69,7 +69,7 @@ export function createKeys(
 
   function use(next: string): void {
     secret = next
-    const key = { secret, nonce: randomHex(NONCE_BYTES) }
+    const key = { secret, nonce: freshNonce() }
     shown.textContent = masked(secret)
     copy.disabled = false
     nonce.textContent = key.nonce
@@ -81,6 +81,15 @@ export function createKeys(
   nonce.textContent = 'None'
   container.append(row('Secret key', shown, copy), row('', generate, paste), row('Nonce', nonce))
   return { shown, copy, paste, nonce }
+}
+
+export function freshNonce(): string {
+  return randomHex(NONCE_BYTES)
+}
+
+// for a nonce drawn after the key, since a nonce never encrypts two messages
+export function showNonce(keys: Keys, nonce: string): void {
+  keys.nonce.textContent = nonce
 }
 
 export function masked(secret: string): string {
