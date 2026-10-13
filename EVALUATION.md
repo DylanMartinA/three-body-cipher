@@ -8,8 +8,10 @@ that change with the integrator's tolerance or sample grid, and derivations that
 
 That answer comes from the first evaluation, on the 2D derivation, which the sections below keep
 as the baseline. The derivation has since moved to 3D and gained drift rejection and a stall guard.
-[The 3D rerun](#the-3d-rerun) at the end measures everything again, says what each change did, and
-comes to the same answer.
+[The 3D rerun](#the-3d-rerun) measures everything again, says what each change did, and comes to
+the same answer. The last two sections cover [keyed derivation](#keyed-derivation), where a secret
+key offsets a public system, and why [the orbits can't give public-key
+encryption](#public-keys-from-the-orbits).
 
 The statistical tests below are diagnostics. Passing them is not evidence of security, and failing
 them is only evidence of the specific structure each test looks for.
@@ -518,3 +520,146 @@ integration.
   No surveyed candidate proposed a step under 1e-11.
 - Whether any keystream matches on another machine, operating system, NumPy release or later
   REBOUND release. REBOUND 5.2.1 can't run the code at all.
+
+## Keyed derivation
+
+Results: `results/keyed_spreads.json`.
+
+    uv run python scripts/keyed_spreads.py      # results/keyed_spreads.json
+
+Keyed derivation makes a secret orbit from a public system anyone can see. SHAKE-256 of a secret
+key, a nonce and a counter offsets each of the 18 position and velocity values by up to the spread
+either way, the result is recentered, and the candidate goes through the checks a seed's candidate
+does, with the next counter after a rejection. The ciphertext carries the nonce, the spread and the
+public system, so only the key is secret.
+
+The script took 11 public systems, the figure eight, the six demo systems and four random accepted
+configs, and 24 candidates for each at every power of ten from 1e-12 to 1e-1, from one fixed key
+and the zero nonce: 264 candidates per spread. Each candidate went through the checks once instead
+of being derived, so every candidate counts. Separation is the phase space distance from the public
+run, and the last column is the largest share of one candidate's 21 state values that start the
+window within 2^-32 of the public run's, a difference that sits entirely inside the 8 low bits the
+raw extractor keeps at 40 fraction bits.
+
+| spread | rejected | candidates per derivation | median separation at t = 10 | at t = 60 | parted past 0.1 in the window | values within 2^-32 at t = 10 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1e-12 | 17.8% | 1.22 | 9.3e-10 | 0.38 | 81% | all |
+| 1e-11 | 18.6% | 1.23 | 7.6e-9 | 1.6 | 78% | all |
+| 1e-10 | 22.3% | 1.29 | 6.9e-8 | 3.5 | 86% | 12 of 21 |
+| 1e-9 | 34.5% | 1.53 | 4.6e-7 | 4.0 | 86% | 5 of 21 |
+| 1e-8 | 32.6% | 1.48 | 5.4e-6 | 3.8 | 87% | 1 of 21 |
+| 1e-7 | 40.9% | 1.69 | 5.3e-5 | 4.5 | 85% | none |
+| 1e-6 | 34.8% | 1.53 | 3.8e-4 | 4.2 | 86% | none |
+| 1e-5 | 46.2% | 1.86 | 4.5e-3 | 4.3 | 83% | none |
+| 1e-4 | 43.2% | 1.76 | 0.032 | 4.4 | 86% | none |
+| 1e-3 | 55.3% | 2.24 | 0.48 | 4.8 | 100% | none |
+| 1e-2 | 54.5% | 2.20 | 2.3 | 4.3 | 100% | none |
+| 1e-1 | 58.0% | 2.38 | 3.1 | 4.9 | 100% | none |
+
+- The separation check. Keyed derivation at first rejected a candidate whose quantized state
+  matched the public run's at any sample, since that sample's keystream block would then be one
+  anyone can compute from the public system. It never fired: no candidate at any spread matched
+  the public run at a single sample (`unseparated`, 0 of 3,168). The whole-sample comparison misses
+  closeness inside a sample, which the last column shows. Up to 1e-8 some candidates start values
+  within 2^-32 of the public run's, every value at 1e-12 and 1e-11, and from 1e-7 up none does. So
+  the check was dropped for a minimum spread of 1e-7, the smallest spread at which no measured
+  candidate started any value that close.
+- The 1e-6 default. At 1e-6 the keyed orbit starts the window a median 3.8e-4 from the public one
+  and parts past 0.1, about what the orbit view shows as two trails, during the window in 86% of
+  accepted candidates. From 1e-3 up every accepted candidate parts past 0.1, but the median
+  separation is already about 0.5 or more when the window opens, so the two orbits start apart
+  instead of parting on screen. Of the spreads from the minimum up, 1e-6 had the fewest rejections, 34.8% and 1.53
+  candidates per derivation. With 264 candidates per spread, differences of a few points in the
+  rejection rate are within chance.
+- At 1e-12, 13 of the figure eight's 24 candidates stalled. No other system stalled at any spread,
+  and why these did wasn't looked into.
+
+## Public keys from the orbits
+
+Keyed derivation needs both sides to hold the same key already. Public-key encryption would let
+anyone encrypt to a recipient who has only published something. The orbits can't provide that, for
+a structural reason, and the most natural construction fails when measured.
+
+A public-key scheme needs a trapdoor: an operation anyone can compute but nobody can undo without
+an extra secret that only the key's owner holds. An orbit has nothing like it. The dynamics, the
+integrator and the public system are all public, and the only secrets are where a run starts and
+how long it runs. The parties have to reproduce their runs exactly for any scheme to work, and
+whatever reproduces an orbit for them reproduces it for anyone, so an attacker can run the public
+system, search it, and compute everything the parties compute. Chaos makes a slightly wrong run
+useless, but the parties need exact runs too, so it costs an attacker nothing the parties don't
+also pay.
+
+### A key exchange from the flow
+
+Results: `results/flow_exchange.json`.
+
+    uv run python scripts/flow_exchange.py      # results/flow_exchange.json
+
+Running a system for a and then for b ends where running it for a + b does. Everyone starts from a
+public system. Alice runs it for a secret time a and publishes the state, Bob does the same for b,
+and each runs the state the other published for their own time, so on paper both end at the state
+at a + b and share it. Public-key encryption from Chebyshev maps (Kocarev and Tasev, "Public-key
+encryption based on Chebyshev maps", ISCAS 2003) rests on the same kind of composition, T_r(T_s(x))
+= T_rs(x). Bergamo, D'Arco, De Santis and Kocarev ("Security of public-key cryptosystems based on
+Chebyshev polynomials", IEEE Transactions on Circuits and Systems I 52(7), 2005) gave an attack that
+recovers the plaintext from a ciphertext and also breaks a Diffie-Hellman-like key agreement built
+on the same principles.
+
+The public systems were the app's starting systems that pass the public checks: the figure eight
+and the six demo systems. The Pythagorean problem is refused, for a body leaving. The totals a + b
+run from 0.5 to 60, the end of the window the public checks cover, split four ways each by
+SHAKE-256, 280 exchanges in all. Published states are full doubles, the most favorable case. Each
+run is one integrate call, made through REBOUND directly, because `run()` reports a run whose exact
+finish lands an ulp off a short target as a stall (the results file's note says when).
+
+Alice and Bob never ended on the same state: the gap between their final states was above zero in
+all 280 exchanges. How far apart they ended, by total, with the median shared bits being the finest
+grid on which all 21 state values quantize alike, and a single run straight to a + b for comparison:
+
+| a + b | median gap | largest gap | median gap, one run to a + b against Alice's | 40-bit states matching, of 28 | first keystream block matching, of 28 | median shared bits |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.5 | 2.3e-16 | 2.6e-14 | 1.8e-16 | 28 | 9 | 48 |
+| 1 | 2.9e-16 | 4.2e-12 | 3.1e-16 | 24 | 10 | 47.5 |
+| 2 | 1.3e-14 | 3.3e-13 | 5.3e-15 | 26 | 4 | 43 |
+| 5 | 2.1e-14 | 1.2e-11 | 2.9e-14 | 22 | 6 | 43 |
+| 10 | 7.8e-14 | 3.7e-11 | 7.4e-14 | 14 | 4 | 39.5 |
+| 20 | 1.5e-12 | 1.1e-10 | 1.4e-12 | 5 | 5 | 36 |
+| 30 | 8.4e-10 | 7.0e-9 | 3.9e-11 | 5 | 2 | 27.5 |
+| 40 | 8.7e-9 | 4.6e-6 | 4.2e-11 | 2 | 3 | 23.5 |
+| 50 | 2.6e-8 | 5.1e-2 | 1.8e-10 | 3 | 1 | 20 |
+| 60 | 6.8e-8 | 5.9 | 4.9e-9 | 0 | 0 | 20 |
+
+- The gap grows with a + b as chaos predicts. Fitted from a + b = 5 up, the median gap grows by a
+  factor of e every 1.8 to 5.3 time units on the six demo systems, and by 60 one of them has parted
+  completely, with gaps up to 5.9. On the regular figure eight it reaches only 5.8e-13 by 60
+  (`agreement_by_system`).
+- Short exchanges often agree after quantizing, which the plain expectation misses. Up to a + b =
+  5 the gap is at rounding size, and the 40-bit quantized states matched in 100 of 112 exchanges,
+  all 28 at a + b = 0.5. They still fail by chance, whenever some value lands on either side of a
+  grid line, and the failures grow with a + b until none match at 60. Taking the final state as
+  initial conditions for the keystream fares worse, because the 10 time unit warm-up grows the gap
+  again: the first 32 keystream bytes matched in 44 of 280 exchanges, and in 9 of 28 even at 0.5.
+- So the honest parties can't count on agreeing. Agreeing reliably would need some error correction
+  over the quantized state, which wasn't tried.
+
+The eavesdropper knows the public system, Alice's published state, how a run is made, and that a
+is at most 60. She records every IAS15 step of one run over that range, and for the steps closest
+to Alice's published positions she bisects between the neighboring steps with fresh runs from the
+public system, by which side of the published positions each run ends on, down to two adjacent
+doubles, stopping at a run that ends exactly on the published state.
+
+- In all 70 searches, one for each system and total, she found a itself, the same double, and her
+  run ended on Alice's published state bit for bit. Running Bob's published state for that time is
+  exactly what Alice does, so her key equaled Alice's bit for bit in all 70. Bob's equaled Alice's
+  in none (`eavesdropper`).
+- A search took a median of 49 runs and 0.069 s, against 0.0012 s for the run that made Alice's
+  published state, and 4.7 s at the longest. The demo systems needed one pass each (longest 0.98
+  s). The figure eight comes back near each of its states once a period, so up to 9 passes were
+  tried before the exact one. The recorded run took 0.013 s to 0.046 s per system. Each halving is
+  one run, so the search costs about as many runs as it takes to narrow a step down to adjacent
+  doubles.
+
+Both failures show, and the second is complete: the eavesdropper does better than Bob. Neither is a
+matter of tuning. The first comes from asking two different computations to agree exactly, and the
+second from the computation being public. A public-key layer has to come from conventional
+cryptography, and then its security is that cryptography's, not the orbits'.
