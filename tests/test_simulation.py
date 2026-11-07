@@ -158,6 +158,22 @@ def test_run_lands_exactly_on_sample_times() -> None:
     np.testing.assert_array_equal(trajectory.times, sample_times(config))
 
 
+def test_run_takes_an_exact_finish_that_lands_one_ulp_past_the_sample() -> None:
+    # from rest the steps grow fourfold, so the last one starts at t = 0.085, under halfway to
+    # 0.2466, and 0.085 + (0.2466 - 0.085) rounds up
+    sim = build_simulation(pythagorean())
+    sim.integrate(0.2466, exact_finish_time=1)
+    assert sim.t == math.nextafter(0.2466, math.inf)
+    trajectory = run(pythagorean(), RunConfig(duration=0.2466, sample_interval=0.2466))
+    assert trajectory.times[-1] == sim.t
+    np.testing.assert_array_equal(
+        trajectory.positions[-1], [(p.x, p.y, p.z) for p in sim.particles]
+    )
+    np.testing.assert_array_equal(
+        trajectory.velocities[-1], [(p.vx, p.vy, p.vz) for p in sim.particles]
+    )
+
+
 def test_run_first_sample_is_initial_state() -> None:
     trajectory = run(OUT_OF_PLANE, RunConfig(duration=1.0, sample_interval=0.5))
     np.testing.assert_array_equal(

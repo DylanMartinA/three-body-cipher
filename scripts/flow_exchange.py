@@ -10,7 +10,6 @@ import numpy as np
 from numpy.typing import NDArray
 
 from threebody.analysis import environment, results_json
-from threebody.chaos import phase_space_state
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keyed import MAX_STEPS, checked_public
 from threebody.keystream import keystream_from_run, quantize, state_vectors
@@ -22,7 +21,6 @@ from threebody.simulation import (
     RunConfig,
     Steps,
     Trajectory,
-    build_simulation,
     run,
 )
 
@@ -96,13 +94,15 @@ def secret_times(name: str, total: float, split: int) -> tuple[float, float]:
 
 
 def advance(bodies: list[Body], duration: float) -> list[Body]:
-    # rebound directly, with the integrate call run() makes, since run() refuses an exact finish
-    # that lands an ulp off a target its last step started less than halfway to
-    sim = build_simulation(bodies)
-    sim.integrate(duration, exact_finish_time=1)
+    # all warm-up, so one integrate call to the one sample, and a duration of 0 still works
+    end = run(
+        bodies, RunConfig(duration=0.0, sample_interval=KEYSTREAM.sample_interval, warmup=duration)
+    )
     return [
         replace(body, x=x, y=y, z=z, vx=vx, vy=vy, vz=vz)
-        for body, (x, y, z, vx, vy, vz) in zip(bodies, phase_space_state(sim).tolist(), strict=True)
+        for body, (x, y, z), (vx, vy, vz) in zip(
+            bodies, end.positions[0].tolist(), end.velocities[0].tolist(), strict=True
+        )
     ]
 
 

@@ -142,7 +142,9 @@ def run(
         except rebound.Encounter:
             # a pass this close can stall ias15, so keep the samples from before it
             return taken(index)
-        if sim.t != target:
+        # the last step lands at t + (target - t), which can round to a neighbor of the target
+        # when that step started less than halfway to it
+        if abs(sim.t - target) > math.ulp(target):
             if max_steps is not None and sim.steps_done >= max_steps:
                 message = (
                     f'integration took {max_steps} steps without reaching the sample at '
