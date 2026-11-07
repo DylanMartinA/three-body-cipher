@@ -148,6 +148,8 @@ def test_every_endpoint_is_a_plain_function_so_it_runs_in_the_threadpool() -> No
         '/api/keyed/derive',
         '/api/keyed/encrypt',
         '/api/keyed/decrypt',
+        '/api/public-key/encrypt',
+        '/api/public-key/decrypt',
         '/api/encrypt',
         '/api/decrypt',
     }
