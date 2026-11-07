@@ -37,6 +37,7 @@ export function createKeys(
   const generate = document.createElement('button')
   generate.type = 'button'
   generate.textContent = 'Generate'
+  generate.setAttribute('aria-label', 'Generate a secret key')
   generate.addEventListener('click', () => {
     use(randomHex(SECRET_BYTES))
     report('Generated a secret key and a nonce', false)
@@ -79,7 +80,12 @@ export function createKeys(
   shown.textContent = 'None'
   copy.disabled = true
   nonce.textContent = 'None'
-  container.append(row('Secret key', shown, copy), row('', generate, paste), row('Nonce', nonce))
+  container.append(
+    row('Secret key', shown, copy),
+    row('', generate, paste),
+    row('Nonce', nonce),
+    reloadNote(),
+  )
   return { shown, copy, paste, nonce }
 }
 
@@ -94,6 +100,14 @@ export function showNonce(keys: Keys, nonce: string): void {
 
 export function masked(secret: string): string {
   return `${secret.slice(0, SHOWN_DIGITS)}…`
+}
+
+// next to Copy, since nothing keeps a key past the page
+export function reloadNote(): HTMLElement {
+  const note = document.createElement('p')
+  note.className = 'keys-note'
+  note.textContent = 'Keys live only in this page and are lost on reload'
+  return note
 }
 
 export function row(label: string, ...items: HTMLElement[]): HTMLElement {

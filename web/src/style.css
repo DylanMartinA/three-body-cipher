@@ -305,8 +305,64 @@ select:disabled {
   border-color: var(--color-text);
 }
 
+.key-modes {
+  display: flex;
+}
+
+.key-mode {
+  position: relative;
+  flex: 1;
+  padding: var(--space-1) var(--space-2);
+  text-align: center;
+  color: var(--color-muted);
+  border: 1px solid var(--color-line);
+  cursor: pointer;
+}
+
+.key-mode:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.key-mode:last-child {
+  margin-left: -1px;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.key-mode:hover {
+  color: var(--color-text);
+}
+
+.key-mode:has(input:checked) {
+  z-index: 1;
+  color: var(--color-text);
+  border-color: var(--color-text);
+}
+
+.key-mode:has(input:focus-visible) {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+/* the radio itself stays focusable and clickable under the label's look */
+.key-mode input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.key-block {
+  margin-top: var(--space-3);
+}
+
+.key-block .value-head:first-child {
+  margin-top: 0;
+}
+
 .panel .keys-note {
-  margin-top: var(--space-4);
+  margin-top: var(--space-2);
+  font-size: var(--text-small);
 }
 
 .message-text {

@@ -1,39 +1,27 @@
 import './style.css'
-import {
-  keyedDecrypt,
-  keyedDerive,
-  keyedEncrypt,
-  randomSystem,
-  startingSystems,
-  validate,
-} from './api/client'
+import { keyedDerive, randomSystem, startingSystems, validate } from './api/client'
 import { createQueue, enqueue } from './api/queue'
 import type {
   BodyValues,
   KeyedDerivation,
   KeyedDeriveRequest,
   KeyedOpened,
-  Sealed,
   StartingSystem,
   Validation,
 } from './api/types'
 import { type Checked, type Keyed, createStage, drawOrbits, runFrames } from './drawing'
+import { createFlows, decrypt, encrypt, encryptWaiting, isBusy } from './flows'
+import type { Keypair } from './keypair'
 import { stepIndex } from './scene/bodies'
 import { resetCamera } from './scene/view'
 import { DEFAULT_SPREAD, createBar, showSeparation, showSpread } from './ui/bar'
 import { createEditor, showSystem } from './ui/editor'
-import { createKeypair } from './ui/keypair'
-import { type Key, createKeys, freshNonce, masked, showNonce } from './ui/keys'
+import { type KeyMode, createKeyModes, keysSummary } from './ui/keyModes'
+import { type Key, createKeys, freshNonce, showNonce } from './ui/keys'
 import { createKeystream, fillTo, markMessage, showKeystream } from './ui/keystream'
-import {
-  createMessage,
-  messageBytes,
-  plaintextBytes,
-  showActions,
-  showCiphertext,
-  showDecrypted,
-} from './ui/message'
+import { createMessage, messageBytes, showActions } from './ui/message'
 import { createPlayback } from './ui/playback'
+import { createPublicKeys } from './ui/publicKeys'
 import { createSections, showSummary } from './ui/sections'
 import { type SystemPicker, createSystemPicker, sentence, showOther } from './ui/systemPicker'
 import { createStatus, showProgress, showStatus } from './ui/status'
@@ -57,28 +45,52 @@ const editor = createEditor(sections.system.body, 3, systemEdited)
 const verdict = document.createElement('p')
 verdict.className = 'verdict'
 sections.system.body.append(verdict)
-showSummary(sections.keys, 'No secret key')
 showSummary(sections.message, 'Empty')
-// the secret key and the nonce for the keyed orbit on screen, held only here
+// the secret key and the nonce for the keyed orbit on screen, your keypair and the recipient's
+// public key, all held only here
+let mode: KeyMode = 'secret'
 let key: Key | null = null
+let keypair: Keypair | null = null
+let recipient: string | null = null
+const keyModes = createKeyModes(sections.keys.body, (next) => {
+  mode = next
+  showKeySummary()
+})
 const keys = createKeys(
-  sections.keys.body,
+  keyModes.blocks.secret,
   (next) => {
     key = next
-    showKeySummary(next)
+    showKeySummary()
     rederive()
   },
   report,
 )
-createKeypair(sections.keys.body, report)
+createPublicKeys(
+  keyModes.blocks.public,
+  (next) => {
+    keypair = next
+    showKeySummary()
+  },
+  (next) => {
+    recipient = next
+    showKeySummary()
+  },
+  report,
+)
+showKeySummary()
 const message = createMessage(
   sections.message.body,
   messageEdited,
-  encrypt,
-  (ciphertext) => void decrypt(ciphertext),
+  (text) => {
+    if (key !== null && keyed !== null) encrypt(flows, keyed, text)
+  },
+  (ciphertext) => {
+    if (key !== null) void decrypt(flows, key.secret, ciphertext)
+  },
   report,
 )
 const keystream = createKeystream(sections.message.body)
+const flows = createFlows(status, message, keystream, renonce, loadHeader, showActionState)
 runFrames(stage, (time) => {
   showSeparation(bar, separationAt(time))
   fillTo(keystream, time)
@@ -112,12 +124,6 @@ let checked: Checked | null = null
 let keyed: Keyed | null = null
 // a new starting point gets the camera framed on it and playback from the start
 let fresh = true
-// every nonce that has encrypted a message, so none encrypts a second
-const usedNonces = new Set<string>()
-// a message to encrypt once the keyed orbit for a fresh nonce is derived
-let waitingMessage: string | null = null
-let encrypting = false
-let decrypting = false
 
 const checks = createQueue((system: BodyValues[]) => validate({ system }), checkAnswered)
 const derives = createQueue((request: KeyedDeriveRequest) => {
@@ -209,20 +215,14 @@ function deriveAnswered(request: KeyedDeriveRequest, answer: KeyedDerivation | E
   // the reason a system can't be keyed comes back as the error's message
   if (answer instanceof Error) {
     showStatus(status, answer.message, true)
-    waitingMessage = null
+    flows.waitingMessage = null
     showActionState()
     return
   }
   keyed = { request, derivation: answer }
   draw()
   showActionState()
-  if (waitingMessage === null) {
-    showStatus(status, derivedText(answer), false)
-    return
-  }
-  const text = waitingMessage
-  waitingMessage = null
-  void sendEncrypt(keyed.request, text, true)
+  if (!encryptWaiting(flows, keyed)) showStatus(status, derivedText(answer), false)
 }
 
 function derivedText({ rejections, derive_seconds }: KeyedDerivation): string {
@@ -232,8 +232,8 @@ function derivedText({ rejections, derive_seconds }: KeyedDerivation): string {
   return `Derived the keyed orbit ${seconds}, after ${rejections.length} rejected ${candidates}`
 }
 
-function showKeySummary({ secret, nonce }: Key): void {
-  showSummary(sections.keys, `Secret key ${masked(secret)} · nonce ${masked(nonce)}`)
+function showKeySummary(): void {
+  showSummary(sections.keys, keysSummary(mode, key, keypair, recipient))
 }
 
 function messageEdited(): void {
@@ -246,85 +246,28 @@ function showActionState(): void {
   showActions(message, {
     keySet: key !== null,
     cap: keyed === null ? null : keyed.derivation.keystream.length / 2,
-    busy: encrypting || waitingMessage !== null || decrypting,
+    busy: isBusy(flows),
   })
 }
 
-// with the request that derived the keyed orbit on screen, so the ciphertext matches it
-function encrypt(text: string): void {
-  if (key === null || keyed === null) return
-  if (!usedNonces.has(keyed.request.nonce)) {
-    void sendEncrypt(keyed.request, text, false)
-    return
-  }
-  // a nonce never encrypts two messages, so a fresh one gets its keyed orbit first
-  waitingMessage = text
-  key = { ...key, nonce: freshNonce() }
+// a used nonce is never reused, so the next message waits for a fresh one's keyed orbit
+function renonce(): void {
+  key = { ...key!, nonce: freshNonce() }
   showNonce(keys, key.nonce)
-  showKeySummary(key)
+  showKeySummary()
   rederive()
 }
 
-async function sendEncrypt(
-  request: KeyedDeriveRequest,
-  text: string,
-  afterFreshNonce: boolean,
-): Promise<void> {
-  usedNonces.add(request.nonce)
-  encrypting = true
-  showActionState()
-  showProgress(status, 'Encrypting')
-  let answer: Sealed | Error
-  try {
-    answer = await keyedEncrypt({ ...request, message: text })
-  } catch (error) {
-    answer = error as Error
-  }
-  encrypting = false
-  showActionState()
-  if (answer instanceof Error) {
-    showStatus(status, answer.message, true)
-    return
-  }
-  showCiphertext(message, answer.ciphertext)
-  const bytes = messageBytes(text)
-  markMessage(keystream, bytes)
-  const encrypted = `Encrypted ${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`
-  showStatus(status, afterFreshNonce ? `${encrypted} with a fresh nonce` : encrypted, false)
-}
-
-// with the current secret key; the header's system, spread and nonce then derive the keyed orbit,
-// which with the wrong key is that key's orbit
-async function decrypt(ciphertext: string): Promise<void> {
-  if (key === null) return
-  decrypting = true
-  showActionState()
-  showProgress(status, 'Decrypting')
-  let answer: KeyedOpened | Error
-  try {
-    answer = await keyedDecrypt({ secret: key.secret, ciphertext })
-  } catch (error) {
-    answer = error as Error
-  }
-  decrypting = false
-  showActionState()
-  // a malformed or tampered header comes back as the error's message
-  if (answer instanceof Error) {
-    showDecrypted(message, null)
-    showStatus(status, answer.message, true)
-    return
-  }
-  showDecrypted(message, answer)
-  markMessage(keystream, plaintextBytes(answer))
-  key = { ...key, nonce: answer.nonce }
-  usedNonces.add(answer.nonce)
-  showNonce(keys, answer.nonce)
-  showKeySummary(key)
-  spread = answer.spread
-  showSpread(bar, answer.spread)
+// a decrypted ciphertext's header, whose system, spread and nonce derive the keyed orbit
+function loadHeader(opened: KeyedOpened): void {
+  key = { ...key!, nonce: opened.nonce }
+  showNonce(keys, opened.nonce)
+  showKeySummary()
+  spread = opened.spread
+  showSpread(bar, opened.spread)
   name = 'System from the ciphertext'
   showOther(picker, name)
-  startFrom(answer.system)
+  startFrom(opened.system)
 }
 
 // the keystream bits go with the keyed orbit drawn
