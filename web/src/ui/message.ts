@@ -1,5 +1,7 @@
 import type { KeyedOpened } from '../api/types'
 import { type Copyable, button, copyable, showValue } from './copyable'
+import { byteCount } from './format'
+import type { KeyMode } from './keyModes'
 
 export type Message = {
   text: HTMLTextAreaElement
@@ -12,9 +14,16 @@ export type Message = {
 }
 
 export type ActionState = {
+  mode: KeyMode
   keySet: boolean
-  // the keystream's length in bytes, known once a keyed orbit is derived
+  recipientSet: boolean
+  // the keystream's length in bytes, known once a secret key's keyed orbit is derived
   cap: number | null
+  // the system on screen passed its checks, which a public key message needs before the server
+  // derives its keyed orbit
+  usable: boolean
+  // a secret key or a keypair to decrypt with
+  canDecrypt: boolean
   // while an encrypt or decrypt runs, so only one does at a time
   busy: boolean
 }
@@ -70,18 +79,27 @@ export function messageBytes(text: string): number {
 }
 
 // Encrypt says what it would use, or why it can't run
-export function showActions(message: Message, { keySet, cap, busy }: ActionState): void {
-  const bytes = messageBytes(message.text.value)
-  let blocked = true
-  if (!keySet) message.note.textContent = 'Set a secret key in Keys first'
-  else if (cap === null) message.note.textContent = 'Waiting for the keyed orbit'
-  else if (bytes > cap) message.note.textContent = `${bytes} bytes, over the ${cap} byte cap`
-  else {
-    message.note.textContent = `Uses ${bytes} of ${cap} keystream bytes`
-    blocked = false
+export function showActions(message: Message, state: ActionState): void {
+  const note = encryptNote(messageBytes(message.text.value), state)
+  message.note.textContent = note.text
+  message.encrypt.disabled = note.blocked || state.busy
+  message.decrypt.disabled = !state.canDecrypt || state.busy || message.paste.value.trim() === ''
+}
+
+function encryptNote(
+  bytes: number,
+  { mode, keySet, recipientSet, cap, usable }: ActionState,
+): { text: string; blocked: boolean } {
+  if (mode === 'public') {
+    if (!recipientSet)
+      return { text: "Set the recipient's public key in Keys first", blocked: true }
+    if (!usable) return { text: 'Waiting for a usable system', blocked: true }
+    return { text: `Encrypts ${byteCount(bytes)} for the recipient`, blocked: false }
   }
-  message.encrypt.disabled = blocked || busy
-  message.decrypt.disabled = !keySet || busy || message.paste.value.trim() === ''
+  if (!keySet) return { text: 'Set a secret key in Keys first', blocked: true }
+  if (cap === null) return { text: 'Waiting for the keyed orbit', blocked: true }
+  if (bytes > cap) return { text: `${bytes} bytes, over the ${cap} byte cap`, blocked: true }
+  return { text: `Uses ${bytes} of ${cap} keystream bytes`, blocked: false }
 }
 
 export function showCiphertext(message: Message, ciphertext: string): void {

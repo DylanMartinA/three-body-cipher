@@ -16,36 +16,38 @@ export function createKeyModes(container: HTMLElement, onMode: (mode: KeyMode) =
   group.className = 'key-modes'
   group.setAttribute('role', 'radiogroup')
   group.setAttribute('aria-label', 'Kind of keys')
-  const choices = {} as Record<KeyMode, HTMLInputElement>
-  const blocks = {} as Record<KeyMode, HTMLElement>
+  const modes: KeyModes = {
+    choices: {} as Record<KeyMode, HTMLInputElement>,
+    blocks: {} as Record<KeyMode, HTMLElement>,
+  }
   for (const mode of ['secret', 'public'] as const) {
     const input = document.createElement('input')
     input.type = 'radio'
     input.name = 'key-mode'
     input.value = mode
     input.addEventListener('change', () => {
-      show(mode)
+      showMode(modes, mode)
       onMode(mode)
     })
     const label = document.createElement('label')
     label.className = 'key-mode'
     label.append(input, LABELS[mode])
     group.append(label)
-    choices[mode] = input
-    blocks[mode] = document.createElement('div')
-    blocks[mode].className = 'key-block'
+    modes.choices[mode] = input
+    modes.blocks[mode] = document.createElement('div')
+    modes.blocks[mode].className = 'key-block'
   }
+  showMode(modes, 'secret')
+  container.append(group, modes.blocks.secret, modes.blocks.public)
+  return modes
+}
 
-  function show(chosen: KeyMode): void {
-    for (const mode of ['secret', 'public'] as const) {
-      choices[mode].checked = mode === chosen
-      blocks[mode].hidden = mode !== chosen
-    }
+// also for a decrypted ciphertext, whose format picks the kind of keys
+export function showMode(modes: KeyModes, chosen: KeyMode): void {
+  for (const mode of ['secret', 'public'] as const) {
+    modes.choices[mode].checked = mode === chosen
+    modes.blocks[mode].hidden = mode !== chosen
   }
-
-  show('secret')
-  container.append(group, blocks.secret, blocks.public)
-  return { choices, blocks }
 }
 
 // the Keys section's one line when closed

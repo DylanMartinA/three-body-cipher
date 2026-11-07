@@ -8,7 +8,15 @@ import {
   showDecrypted,
 } from '../message'
 
-const READY: ActionState = { keySet: true, cap: 16032, busy: false }
+const READY: ActionState = {
+  mode: 'secret',
+  keySet: true,
+  recipientSet: false,
+  cap: 16032,
+  usable: true,
+  canDecrypt: true,
+  busy: false,
+}
 const HEADER = {
   system: [{ mass: 1, x: 0.5, y: 0, z: 0, vx: 0, vy: 0.4, vz: 0 }],
   spread: 1e-6,
@@ -43,7 +51,7 @@ describe('Encrypt and Decrypt', () => {
   it('are both off without a secret key, which the note asks for', () => {
     type(message.text, 'Meet at nine')
     type(message.paste, '33626b31')
-    showActions(message, { ...READY, keySet: false })
+    showActions(message, { ...READY, keySet: false, canDecrypt: false })
     expect(message.encrypt.disabled).toBe(true)
     expect(message.decrypt.disabled).toBe(true)
     expect(message.note.textContent).toBe('Set a secret key in Keys first')

@@ -1,3 +1,5 @@
+import { byteCount } from './format'
+
 // a long value in a fixed number of lines, with Copy for all of it
 export type Copyable = {
   label: HTMLElement
@@ -39,7 +41,7 @@ export function copyable(
 
 export function showValue(block: Copyable, value: string, bytes: number): void {
   block.value.textContent = value
-  block.size.textContent = `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`
+  block.size.textContent = byteCount(bytes)
   block.copy.disabled = false
 }
 

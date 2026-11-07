@@ -6,17 +6,28 @@ import type {
   KeyedDerivation,
   KeyedDeriveRequest,
   KeyedOpened,
+  PublicKeyEncryptRequest,
+  PublicKeyOpened,
   StartingSystem,
   Validation,
 } from './api/types'
 import { type Checked, type Keyed, createStage, drawOrbits, runFrames } from './drawing'
-import { createFlows, decrypt, encrypt, encryptWaiting, isBusy } from './flows'
+import {
+  createFlows,
+  decrypt,
+  decryptWithPrivateKey,
+  encrypt,
+  encryptToPublicKey,
+  encryptWaiting,
+  formatOf,
+  isBusy,
+} from './flows'
 import type { Keypair } from './keypair'
 import { stepIndex } from './scene/bodies'
 import { resetCamera } from './scene/view'
 import { DEFAULT_SPREAD, createBar, showSeparation, showSpread } from './ui/bar'
 import { createEditor, showSystem } from './ui/editor'
-import { type KeyMode, createKeyModes, keysSummary } from './ui/keyModes'
+import { type KeyMode, createKeyModes, keysSummary, showMode } from './ui/keyModes'
 import { type Key, createKeys, freshNonce, showNonce } from './ui/keys'
 import { createKeystream, fillTo, markMessage, showKeystream } from './ui/keystream'
 import { createMessage, messageBytes, showActions } from './ui/message'
@@ -52,10 +63,7 @@ let mode: KeyMode = 'secret'
 let key: Key | null = null
 let keypair: Keypair | null = null
 let recipient: string | null = null
-const keyModes = createKeyModes(sections.keys.body, (next) => {
-  mode = next
-  showKeySummary()
-})
+const keyModes = createKeyModes(sections.keys.body, modeChanged)
 const keys = createKeys(
   keyModes.blocks.secret,
   (next) => {
@@ -70,10 +78,12 @@ createPublicKeys(
   (next) => {
     keypair = next
     showKeySummary()
+    showActionState()
   },
   (next) => {
     recipient = next
     showKeySummary()
+    showActionState()
   },
   report,
 )
@@ -81,16 +91,18 @@ showKeySummary()
 const message = createMessage(
   sections.message.body,
   messageEdited,
-  (text) => {
-    if (key !== null && keyed !== null) encrypt(flows, keyed, text)
-  },
-  (ciphertext) => {
-    if (key !== null) void decrypt(flows, key.secret, ciphertext)
-  },
+  encryptMessage,
+  decryptMessage,
   report,
 )
 const keystream = createKeystream(sections.message.body)
-const flows = createFlows(status, message, keystream, renonce, loadHeader, showActionState)
+const flows = createFlows(status, message, keystream, {
+  onNonceUsed: renonce,
+  onSealed: showSealedOrbit,
+  onOpened: loadHeader,
+  onOpenedWithOrbit: loadPublicHeader,
+  onBusy: showActionState,
+})
 runFrames(stage, (time) => {
   showSeparation(bar, separationAt(time))
   fillTo(keystream, time)
@@ -99,10 +111,10 @@ runFrames(stage, (time) => {
 // a power of ten the bar offers, sent with every keyed derive
 let spread = DEFAULT_SPREAD
 
+// a keyed orbit for the old spread no longer matches, and a secret key derives the new one
 function spreadChanged(next: number): void {
   spread = next
-  if (key === null) return
-  rederive()
+  if (keyed !== null || keyedBySecret()) rederive()
 }
 
 // at the latest sample, since the api measures it only there
@@ -121,6 +133,8 @@ let settleTimer: number | undefined
 let settled: BodyValues[] | null = null
 let checkedSystem = ''
 let checked: Checked | null = null
+// the checked system passed every check, so it can be keyed
+let usable = false
 let keyed: Keyed | null = null
 // a new starting point gets the camera framed on it and playback from the start
 let fresh = true
@@ -172,9 +186,10 @@ function check(system: BodyValues[]): void {
   checkedSystem = JSON.stringify(system)
   settled = system
   keyed = null
+  usable = false
   showActionState()
-  // with a key set, the keyed orbit's progress has the status line
-  if (key === null) showStatus(status, `Checking ${name.toLowerCase()}`, false)
+  // with a secret key set, the keyed orbit's progress has the status line
+  if (!keyedBySecret()) showStatus(status, `Checking ${name.toLowerCase()}`, false)
   enqueue(checks, system)
   deriveKeyed()
 }
@@ -190,11 +205,37 @@ function checkAnswered(system: BodyValues[], answer: Validation | Error): void {
     return
   }
   checked = { system, steps: answer.steps }
+  usable = answer.verdict.reason === null
   const text = verdictText(answer.verdict)
   verdict.textContent = text
   showSummary(sections.system, `${name} · ${text}`)
   draw()
-  if (key === null) showStatus(status, `Showing ${name.toLowerCase()}`, false)
+  showActionState()
+  // a keyed orbit that came with a decrypted message keeps its own status
+  if (!keyedBySecret() && keyed === null) {
+    showStatus(status, `Showing ${name.toLowerCase()}`, false)
+  }
+}
+
+// a secret key derives the keyed orbit as soon as there is a system; public keys wait for a message
+function keyedBySecret(): boolean {
+  return mode === 'secret' && key !== null
+}
+
+// either way the keyed orbit on screen no longer belongs to the keys in use
+function modeChanged(next: KeyMode): void {
+  mode = next
+  flows.waitingMessage = null
+  showKeySummary()
+  rederive()
+  if (!keyedBySecret()) showStatus(status, `Showing ${name.toLowerCase()}`, false)
+}
+
+// a decrypted ciphertext's format picks the kind of keys
+function useMode(next: KeyMode): void {
+  mode = next
+  showMode(keyModes, next)
+  showKeySummary()
 }
 
 // after the key, nonce or spread changes, for the system already checked
@@ -205,13 +246,15 @@ function rederive(): void {
   deriveKeyed()
 }
 
-// whenever the key or the system changes, while a key is set
+// whenever the key or the system changes, while a secret key is in use
 function deriveKeyed(): void {
-  if (key === null || settled === null) return
+  if (mode !== 'secret' || key === null || settled === null) return
   enqueue(derives, { system: settled, secret: key.secret, spread, nonce: key.nonce })
 }
 
 function deriveAnswered(request: KeyedDeriveRequest, answer: KeyedDerivation | Error): void {
+  // asked for before a switch to public keys
+  if (mode !== 'secret') return
   // the reason a system can't be keyed comes back as the error's message
   if (answer instanceof Error) {
     showStatus(status, answer.message, true)
@@ -219,10 +262,10 @@ function deriveAnswered(request: KeyedDeriveRequest, answer: KeyedDerivation | E
     showActionState()
     return
   }
-  keyed = { request, derivation: answer }
+  keyed = { system: request.system, derivation: answer, request }
   draw()
   showActionState()
-  if (!encryptWaiting(flows, keyed)) showStatus(status, derivedText(answer), false)
+  if (!encryptWaiting(flows, request)) showStatus(status, derivedText(answer), false)
 }
 
 function derivedText({ rejections, derive_seconds }: KeyedDerivation): string {
@@ -244,10 +287,53 @@ function messageEdited(): void {
 
 function showActionState(): void {
   showActions(message, {
+    mode,
     keySet: key !== null,
+    recipientSet: recipient !== null,
     cap: keyed === null ? null : keyed.derivation.keystream.length / 2,
+    usable,
+    canDecrypt: key !== null || keypair !== null,
     busy: isBusy(flows),
   })
+}
+
+function encryptMessage(text: string): void {
+  if (mode === 'public' && recipient !== null && settled !== null) {
+    void encryptToPublicKey(flows, {
+      system: settled,
+      public_key: recipient,
+      spread,
+      message: text,
+    })
+  } else if (mode === 'secret' && keyed?.request) {
+    encrypt(flows, keyed.request, text)
+  }
+}
+
+// the format tag says which key opens it
+function decryptMessage(ciphertext: string): void {
+  if (formatOf(ciphertext) === 'public') {
+    if (keypair === null) {
+      showStatus(status, 'This ciphertext is for a public key: set your keypair in Keys', true)
+      return
+    }
+    void decryptWithPrivateKey(flows, keypair.privateKey, ciphertext)
+    return
+  }
+  if (key === null) {
+    showStatus(status, 'This ciphertext needs the shared secret key: set it in Keys', true)
+    return
+  }
+  void decrypt(flows, key.secret, ciphertext)
+}
+
+// only while the system and spread on screen are still the ones the message was encrypted with
+function showSealedOrbit(request: PublicKeyEncryptRequest, orbit: KeyedDerivation): void {
+  const current = JSON.stringify(request.system) === checkedSystem && request.spread === spread
+  if (mode !== 'public' || !current) return
+  keyed = { system: request.system, derivation: orbit, request: null }
+  draw()
+  showActionState()
 }
 
 // a used nonce is never reused, so the next message waits for a fresh one's keyed orbit
@@ -260,6 +346,7 @@ function renonce(): void {
 
 // a decrypted ciphertext's header, whose system, spread and nonce derive the keyed orbit
 function loadHeader(opened: KeyedOpened): void {
+  useMode('secret')
   key = { ...key!, nonce: opened.nonce }
   showNonce(keys, opened.nonce)
   showKeySummary()
@@ -270,9 +357,22 @@ function loadHeader(opened: KeyedOpened): void {
   startFrom(opened.system)
 }
 
+// the header's system and spread, with the keyed orbit the server derived from your private key
+function loadPublicHeader(opened: PublicKeyOpened): void {
+  useMode('public')
+  spread = opened.spread
+  showSpread(bar, opened.spread)
+  name = 'System from the ciphertext'
+  showOther(picker, name)
+  startFrom(opened.system)
+  keyed = { system: opened.system, derivation: opened.orbit, request: null }
+  draw()
+  showActionState()
+}
+
 // the keystream bits go with the keyed orbit drawn
 function draw(): void {
-  if (drawOrbits(stage, checked, keyed, key !== null, fresh)) fresh = false
+  if (drawOrbits(stage, checked, keyed, keyedBySecret(), fresh)) fresh = false
   showKeystream(keystream, keyed === null ? null : keyed.derivation)
 }
 

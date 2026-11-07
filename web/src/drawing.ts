@@ -15,9 +15,15 @@ import {
 import { type Bar, disablePlayback, showPlayback } from './ui/bar'
 import { type Playback, advance, setRange, startPlayback } from './ui/playback'
 
-// the public run from the latest check, and the keyed pair with the request that derived it
+// the public run from the latest check, and the keyed pair with the system it came from. A secret
+// key's keyed pair keeps the request that derived it; a public key message's came with its
+// ciphertext, from a one-time key the page never holds
 export type Checked = { system: BodyValues[]; steps: SampledPositions }
-export type Keyed = { request: KeyedDeriveRequest; derivation: KeyedDerivation }
+export type Keyed = {
+  system: BodyValues[]
+  derivation: KeyedDerivation
+  request: KeyedDeriveRequest | null
+}
 
 export type Stage = { view: OrbitView; playback: Playback; bar: Bar }
 
@@ -73,7 +79,7 @@ export function drawOrbits(
   let system: BodyValues[]
   let drawn: Drawn[]
   if (keyed) {
-    system = keyed.request.system
+    system = keyed.system
     drawn = [
       { steps: keyed.derivation.public_steps, faint: true },
       { steps: keyed.derivation.keyed_steps, faint: false },
