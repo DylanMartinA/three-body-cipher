@@ -305,6 +305,10 @@ select:disabled {
   border-color: var(--color-text);
 }
 
+.panel .keys-note {
+  margin-top: var(--space-4);
+}
+
 .message-text {
   display: block;
   width: 100%;

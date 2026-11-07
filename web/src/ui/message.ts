@@ -1,12 +1,5 @@
 import type { KeyedOpened } from '../api/types'
-
-// a long value in a fixed number of lines, with Copy for all of it
-export type Copyable = {
-  label: HTMLElement
-  size: HTMLElement
-  copy: HTMLButtonElement
-  value: HTMLElement
-}
+import { type Copyable, button, copyable, showValue } from './copyable'
 
 export type Message = {
   text: HTMLTextAreaElement
@@ -113,48 +106,4 @@ export function showDecrypted(message: Message, opened: KeyedOpened | null): voi
 // a plaintext that isn't text comes as hex
 export function plaintextBytes({ plaintext, hex }: KeyedOpened): number {
   return hex ? plaintext.length / 2 : messageBytes(plaintext)
-}
-
-function showValue(block: Copyable, value: string, bytes: number): void {
-  block.value.textContent = value
-  block.size.textContent = `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`
-  block.copy.disabled = false
-}
-
-// what names the value for Copy and the status, as in "the ciphertext"
-function copyable(
-  container: HTMLElement,
-  name: string,
-  what: string,
-  report: (text: string, failed: boolean) => void,
-): Copyable {
-  const label = document.createElement('span')
-  label.className = 'value-label'
-  label.textContent = name
-  const size = document.createElement('span')
-  size.className = 'value-size'
-  const copy = button('Copy')
-  copy.disabled = true
-  copy.setAttribute('aria-label', `Copy ${what}`)
-  copy.addEventListener('click', () => {
-    void navigator.clipboard.writeText(value.textContent).then(
-      () => report(`Copied ${what}`, false),
-      () => report('Could not copy to the clipboard', true),
-    )
-  })
-  const head = document.createElement('div')
-  head.className = 'value-head'
-  head.append(label, size, copy)
-  const value = document.createElement('p')
-  value.className = 'value-lines'
-  value.textContent = 'None'
-  container.append(head, value)
-  return { label, size, copy, value }
-}
-
-function button(text: string): HTMLButtonElement {
-  const element = document.createElement('button')
-  element.type = 'button'
-  element.textContent = text
-  return element
 }

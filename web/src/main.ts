@@ -22,6 +22,7 @@ import { stepIndex } from './scene/bodies'
 import { resetCamera } from './scene/view'
 import { DEFAULT_SPREAD, createBar, showSeparation, showSpread } from './ui/bar'
 import { createEditor, showSystem } from './ui/editor'
+import { createKeypair } from './ui/keypair'
 import { type Key, createKeys, freshNonce, masked, showNonce } from './ui/keys'
 import { createKeystream, fillTo, markMessage, showKeystream } from './ui/keystream'
 import {
@@ -69,6 +70,7 @@ const keys = createKeys(
   },
   report,
 )
+createKeypair(sections.keys.body, report)
 const message = createMessage(
   sections.message.body,
   messageEdited,

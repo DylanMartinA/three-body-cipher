@@ -98,6 +98,14 @@ function type(input: HTMLTextAreaElement | HTMLInputElement, text: string): void
   input.dispatchEvent(new Event('input'))
 }
 
+// what a copyable block shows under its label
+function shown(label: string): string {
+  const head = [...document.querySelectorAll('.value-head')].find(
+    (element) => element.querySelector('.value-label')!.textContent === label,
+  )!
+  return head.nextElementSibling!.textContent
+}
+
 function status(): HTMLElement {
   return document.querySelector('.status') as HTMLElement
 }
@@ -152,7 +160,7 @@ describe('encrypt', () => {
     const derived = await generateKey()
     const sealed = await encrypt('Meet at nine')
     expect(sealed).toEqual({ ...derived, message: 'Meet at nine' })
-    expect(document.querySelector('.value-lines.hex')!.textContent).toBe(`33626b31${derived.nonce}`)
+    expect(shown('Ciphertext')).toBe(`33626b31${derived.nonce}`)
     expect(status().textContent).toBe('Encrypted 12 bytes')
   })
 
@@ -204,7 +212,7 @@ describe('decrypt', () => {
     expect(field<HTMLInputElement>('Body 3 vy').value).toBe('-0.009281')
     expect(document.querySelector<HTMLSelectElement>('#bar select')!.value).toBe('0.0001')
     expect(document.querySelector('.key-value.nonce')!.textContent).toBe(HEADER_NONCE)
-    expect(document.querySelectorAll('.value-lines')[1].textContent).toBe('Meet at nine')
+    expect(shown('Decrypted')).toBe('Meet at nine')
   })
 
   it('counts the header nonce as used, so encrypting next draws a fresh one', async () => {
@@ -238,7 +246,7 @@ describe('decrypt', () => {
     )
     expect(status().classList.contains('failed')).toBe(true)
     expect(sent.slice(before).map((request) => request.path)).toEqual(['/api/keyed/decrypt'])
-    expect(document.querySelectorAll('.value-lines')[1].textContent).toBe('None')
+    expect(shown('Decrypted')).toBe('None')
     expect(field<HTMLSelectElement>('Starting system').selectedOptions[0].text).toBe('Figure eight')
   })
 })

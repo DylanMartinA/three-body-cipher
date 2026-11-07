@@ -96,7 +96,7 @@ export function masked(secret: string): string {
   return `${secret.slice(0, SHOWN_DIGITS)}…`
 }
 
-function row(label: string, ...items: HTMLElement[]): HTMLElement {
+export function row(label: string, ...items: HTMLElement[]): HTMLElement {
   const element = document.createElement('div')
   element.className = 'key-row'
   const name = document.createElement('span')
