@@ -93,6 +93,13 @@ describe('a pasted key', () => {
   })
 })
 
+describe('the reload note', () => {
+  it('sits under the key, since nothing keeps it past the page', () => {
+    const note = keys.nonce.closest('.key-row')!.nextElementSibling!
+    expect(note.textContent).toBe('Keys live only in this page and are lost on reload')
+  })
+})
+
 describe('copy', () => {
   it('waits for a key, then puts the whole key on the clipboard', async () => {
     const writeText = vi.fn(async (_text: string) => {})

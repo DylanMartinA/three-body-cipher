@@ -27,6 +27,9 @@ from threebody.keyed import derive_keyed, keyed_candidate
 from threebody.keyed_cipher import FORMAT_TAG, HEADER_SIZE, keyed_decrypt, keyed_encrypt
 from threebody.keystream import DEFAULT_KEYSTREAM, capacity, keystream_from_run, sampling_window
 from threebody.presets import DEMO_NONCES, DEMO_SEEDS, drifting_orbit, figure_eight, pythagorean
+from threebody.public_key import Keypair, keypair, sender_secret_key
+from threebody.public_key_cipher import HEADER_SIZE as PUBLIC_KEY_HEADER_SIZE
+from threebody.public_key_cipher import decrypt_with_private_key, encrypt_to_public_key
 from threebody.seeding import DEFAULT_SEEDING, NONCE_SIZE, derive_bodies, to_center_of_mass_frame
 from threebody.simulation import Body, Steps, first_samples, run
 
@@ -37,7 +40,32 @@ FAST_SEED = hashlib.sha256(bytes([34])).digest()
 REJECTED_FIRST = hashlib.sha256(bytes([4])).digest()
 SECRET = hashlib.sha256(b'api keyed secret').digest()
 OTHER_SECRET = hashlib.sha256(b'api other keyed secret').digest()
-TEST_SECRETS = [FAST_SEED, REJECTED_FIRST, *DEMO_SEEDS.values(), SECRET, OTHER_SECRET]
+RECIPIENT = keypair(hashlib.sha256(b'api recipient private key').digest())
+OTHER_RECIPIENT = keypair(hashlib.sha256(b'api other recipient private key').digest())
+# what the api draws for each public key message in turn, so every keystream it sends back is fixed
+ONE_TIME_KEYS = [
+    keypair(hashlib.sha256(b'api one-time key %d' % index).digest()) for index in range(2)
+]
+ONE_TIME_NONCES = [
+    hashlib.sha256(b'api one-time nonce %d' % index).digest()[:NONCE_SIZE] for index in range(2)
+]
+# a wrong private key's secret key is the one the one-time key makes with its public key
+DERIVED_SECRETS = [
+    sender_secret_key(one_time, recipient.public)
+    for one_time in ONE_TIME_KEYS
+    for recipient in (RECIPIENT, OTHER_RECIPIENT)
+]
+TEST_SECRETS = [
+    FAST_SEED,
+    REJECTED_FIRST,
+    *DEMO_SEEDS.values(),
+    SECRET,
+    OTHER_SECRET,
+    RECIPIENT.private,
+    OTHER_RECIPIENT.private,
+    *(one_time.private for one_time in ONE_TIME_KEYS),
+    *DERIVED_SECRETS,
+]
 DEMO_KEY = {'demo_seed': 'demo seed 2', 'demo_nonce': 'demo nonce 2'}
 HEX_KEY = {'seed': FAST_SEED.hex(), 'nonce': NONCE.hex()}
 MESSAGE = 'Meet at the old bridge at noon. Déjà vu.'
@@ -58,7 +86,7 @@ WINDOW = sampling_window(DEFAULT_KEYSTREAM)
 
 
 def secret_runs() -> list[str]:
-    # any 4 byte run of a seed or secret key would be a leak, not just the whole of it
+    # any 4 byte run of a seed, secret key or private key would be a leak, not just the whole of it
     return [secret.hex()[start : start + 8] for secret in TEST_SECRETS for start in range(57)]
 
 
@@ -94,6 +122,14 @@ def client(caplog: pytest.LogCaptureFixture) -> Iterator[TestClient]:
     assert [piece for piece in secret_runs() if piece in seen] == []
 
 
+@pytest.fixture
+def one_time_keys(monkeypatch: pytest.MonkeyPatch) -> list[Keypair]:
+    keys, nonces = iter(ONE_TIME_KEYS), iter(ONE_TIME_NONCES)
+    monkeypatch.setattr('threebody.api.new_keypair', lambda: next(keys))
+    monkeypatch.setattr('threebody.api.new_nonce', lambda: next(nonces))
+    return ONE_TIME_KEYS
+
+
 def body_dicts(bodies: list[Body]) -> list[dict[str, float]]:
     return [asdict(body) for body in bodies]
 
@@ -126,6 +162,31 @@ def assert_drawn_from(drawn: dict[str, Any], recorded: Steps) -> None:
         moves = offsets.max(axis=(1, 2))
         assert np.all(moves[:-1] < DRAWN_MOVE)
         assert moves[-1] >= DRAWN_MOVE or end == kept[-1]
+
+
+def public_key_request(bodies: list[Body], **fields: Any) -> dict[str, Any]:
+    return {
+        'system': body_dicts(bodies),
+        'public_key': RECIPIENT.public.hex(),
+        'message': MESSAGE,
+        **fields,
+    }
+
+
+def sealed_to_recipient(bodies: list[Body]) -> bytes:
+    return encrypt_to_public_key(
+        RECIPIENT.public,
+        bodies,
+        1e-6,
+        MESSAGE.encode(),
+        DEFAULT_PARAMS,
+        one_time=ONE_TIME_KEYS[0],
+        nonce=ONE_TIME_NONCES[0],
+    )
+
+
+def without_seconds(orbit: dict[str, Any]) -> dict[str, Any]:
+    return {name: value for name, value in orbit.items() if name != 'derive_seconds'}
 
 
 def detail(response: httpx.Response, status: int) -> str:
@@ -815,6 +876,202 @@ def test_a_secret_key_sent_where_it_doesnt_belong_never_comes_back(client: TestC
         ('/api/keyed/decrypt', {'secret': secret + '0', 'ciphertext': ''}),
         ('/api/keyed/decrypt', {'secret': secret, 'ciphertext': '', 'nonce': secret}),
         ('/api/validate', {'system': system, 'secret': secret}),
+    ]
+    for path, request_body in requests:
+        assert client.post(path, json=request_body).status_code == 400
+
+
+def test_public_key_encrypt_matches_the_cipher_with_the_one_time_key_it_made(
+    client: TestClient, one_time_keys: list[Keypair]
+) -> None:
+    system = list(demo_system('demo seed 2', 'demo nonce 2'))
+    request = public_key_request(system, spread=1e-5)
+    sealed = client.post('/api/public-key/encrypt', json=request).json()
+    ciphertext = encrypt_to_public_key(
+        RECIPIENT.public,
+        system,
+        1e-5,
+        MESSAGE.encode(),
+        DEFAULT_PARAMS,
+        one_time=one_time_keys[0],
+        nonce=ONE_TIME_NONCES[0],
+    )
+    assert sealed['ciphertext'] == ciphertext.hex()
+    assert decrypt_with_private_key(RECIPIENT, ciphertext, DEFAULT_PARAMS) == MESSAGE.encode()
+
+
+def test_public_key_encrypt_sends_back_the_keyed_orbit_its_keystream_came_from(
+    client: TestClient, one_time_keys: list[Keypair]
+) -> None:
+    sealed = client.post('/api/public-key/encrypt', json=public_key_request(figure_eight())).json()
+    # the same orbit through the keyed endpoint, given the secret key the server kept to itself
+    secret = sender_secret_key(one_time_keys[0], RECIPIENT.public)
+    request = keyed_request(figure_eight(), secret=secret.hex(), nonce=ONE_TIME_NONCES[0].hex())
+    derived = client.post('/api/keyed/derive', json=request).json()
+    assert without_seconds(sealed['orbit']) == without_seconds(derived)
+    plaintext = MESSAGE.encode()
+    stream = bytes.fromhex(sealed['orbit']['keystream'])[: len(plaintext)]
+    body = bytes.fromhex(sealed['ciphertext'])[PUBLIC_KEY_HEADER_SIZE:]
+    assert body == bytes(a ^ b for a, b in zip(plaintext, stream, strict=True))
+
+
+def test_each_public_key_message_gets_its_own_one_time_key_and_nonce(
+    client: TestClient, one_time_keys: list[Keypair]
+) -> None:
+    request = public_key_request(figure_eight())
+    first, second = (
+        bytes.fromhex(client.post('/api/public-key/encrypt', json=request).json()['ciphertext'])
+        for _ in range(2)
+    )
+    for ciphertext, one_time, nonce in zip(
+        (first, second), one_time_keys, ONE_TIME_NONCES, strict=True
+    ):
+        assert ciphertext[4:36] == one_time.public
+        assert ciphertext[36:52] == nonce
+
+
+def test_public_key_decrypt_gives_back_the_text_the_header_and_the_message_orbit(
+    client: TestClient, one_time_keys: list[Keypair]
+) -> None:
+    system = list(demo_system('demo seed 2', 'demo nonce 2'))
+    request = public_key_request(system, spread=1e-5)
+    sealed = client.post('/api/public-key/encrypt', json=request).json()
+    opened = client.post(
+        '/api/public-key/decrypt',
+        json={'private_key': RECIPIENT.private.hex(), 'ciphertext': sealed['ciphertext']},
+    ).json()
+    orbit = opened.pop('orbit')
+    assert opened == {
+        'plaintext': MESSAGE,
+        'hex': False,
+        'system': body_dicts(system),
+        'spread': 1e-5,
+        'nonce': ONE_TIME_NONCES[0].hex(),
+    }
+    assert without_seconds(orbit) == without_seconds(sealed['orbit'])
+
+
+def test_public_key_decrypt_with_the_wrong_private_key_gives_flagged_hex_and_another_orbit(
+    client: TestClient, one_time_keys: list[Keypair]
+) -> None:
+    sealed = client.post('/api/public-key/encrypt', json=public_key_request(figure_eight())).json()
+    opened = client.post(
+        '/api/public-key/decrypt',
+        json={'private_key': OTHER_RECIPIENT.private.hex(), 'ciphertext': sealed['ciphertext']},
+    ).json()
+    ciphertext = bytes.fromhex(sealed['ciphertext'])
+    garbage = decrypt_with_private_key(OTHER_RECIPIENT, ciphertext, DEFAULT_PARAMS)
+    assert (opened['plaintext'], opened['hex']) == (garbage.hex(), True)
+    assert opened['orbit']['public_steps'] == sealed['orbit']['public_steps']
+    assert opened['orbit']['keyed_steps'] != sealed['orbit']['keyed_steps']
+    assert opened['orbit']['keystream'] != sealed['orbit']['keystream']
+
+
+@pytest.mark.parametrize(
+    ('fields', 'status', 'message'),
+    [
+        ({'public_key': 'zz' * 32}, 400, 'public key must be hex, two digits a byte'),
+        ({'public_key': RECIPIENT.public.hex()[:-2]}, 400, 'public key must be 32 bytes'),
+        ({'public_key': '00' * 32}, 400, 'public key gives an all-zero shared secret'),
+        ({'message': 'x' * 16033}, 400, 'message of 16033 bytes is over the 16032 byte cap'),
+        ({'spread': 2.0**23}, 400, 'spread must be at least 1e-07 and under 2**23'),
+        ({'system': body_dicts(NEARLY_COINCIDENT)}, 422, 'bodies 1 and 3 start within 1e-05'),
+        ({'secret': SECRET.hex()}, 400, 'secret: Extra inputs are not permitted'),
+    ],
+    ids=[
+        'not hex',
+        'short key',
+        'low order key',
+        'over the cap',
+        'wide spread',
+        'too close',
+        'a secret',
+    ],
+)
+def test_public_key_encrypt_refuses_what_it_cannot_seal(
+    client: TestClient,
+    one_time_keys: list[Keypair],
+    fields: dict[str, Any],
+    status: int,
+    message: str,
+) -> None:
+    request = public_key_request(figure_eight()) | fields
+    assert detail(client.post('/api/public-key/encrypt', json=request), status).startswith(message)
+
+
+def sealed_with(changes: dict[int, bytes]) -> str:
+    # byte offsets into a message for the recipient, each overwritten with its bytes
+    ciphertext = bytearray(sealed_to_recipient(figure_eight()))
+    for start, replacement in changes.items():
+        ciphertext[start : start + len(replacement)] = replacement
+    return ciphertext.hex()
+
+
+@pytest.mark.parametrize(
+    ('fields', 'status', 'message'),
+    [
+        ({'private_key': 'zz' * 32}, 400, 'private key must be hex, two digits a byte'),
+        ({'private_key': RECIPIENT.private.hex() + '00'}, 400, 'private key must be 32 bytes'),
+        ({'ciphertext': 'abc'}, 400, 'ciphertext must be hex, two digits a byte'),
+        (
+            {'ciphertext': sealed_header({})},
+            400,
+            'ciphertext does not start with the public key format tag',
+        ),
+        (
+            {'ciphertext': sealed_with({})[: 2 * (PUBLIC_KEY_HEADER_SIZE - 1)]},
+            400,
+            'ciphertext is shorter than the 228 byte header',
+        ),
+        ({'ciphertext': sealed_with({4: bytes(32)})}, 400, 'public key gives an all-zero shared'),
+        (
+            {'ciphertext': sealed_with({52: struct.pack('<d', 1e-9)})},
+            400,
+            'spread must be at least 1e-07',
+        ),
+        # body 3 moved onto body 1
+        (
+            {'ciphertext': sealed_with({180: struct.pack('<2d', 0.97000436 + 9e-6, -0.24308753)})},
+            422,
+            'bodies 1 and 3 start within 1e-05 of each other',
+        ),
+    ],
+    ids=[
+        'key not hex',
+        'long key',
+        'not hex',
+        'keyed format',
+        'cut short',
+        'low order one-time key',
+        'small spread',
+        'bodies together',
+    ],
+)
+def test_public_key_decrypt_refuses_what_it_cannot_open(
+    client: TestClient, fields: dict[str, Any], status: int, message: str
+) -> None:
+    request = {'private_key': RECIPIENT.private.hex(), 'ciphertext': sealed_with({})} | fields
+    assert detail(client.post('/api/public-key/decrypt', json=request), status).startswith(message)
+
+
+def test_a_private_key_sent_where_it_doesnt_belong_never_comes_back(client: TestClient) -> None:
+    # the fixture checks every response and log record; these put a private key in the way of an
+    # error
+    private, public = RECIPIENT.private.hex(), RECIPIENT.public.hex()
+    system = body_dicts(figure_eight())
+    requests = [
+        ('/api/public-key/decrypt', {'private_key': private + 'ab', 'ciphertext': ''}),
+        ('/api/public-key/decrypt', {'private_key': private[:-1] + 'g', 'ciphertext': ''}),
+        ('/api/public-key/decrypt', {'private_key': [private], 'ciphertext': ''}),
+        ('/api/public-key/decrypt', {'private_key': private, 'ciphertext': private}),
+        ('/api/public-key/decrypt', {'private_key': private, 'ciphertext': '', 'key': private}),
+        ('/api/public-key/encrypt', {'system': system, 'public_key': private, 'message': 5}),
+        ('/api/public-key/encrypt', {'system': system, 'public_key': private + '0', 'message': ''}),
+        (
+            '/api/public-key/encrypt',
+            {'system': system, 'public_key': public, 'private_key': private, 'message': ''},
+        ),
+        ('/api/keyed/decrypt', {'secret': private, 'ciphertext': private}),
     ]
     for path, request_body in requests:
         assert client.post(path, json=request_body).status_code == 400
