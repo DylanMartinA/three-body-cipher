@@ -69,8 +69,8 @@ export type KeyedDerivation = {
 export type KeyedEncryptRequest = KeyedDeriveRequest & { message: string }
 
 export type Sealed = {
-  // the keyed cipher's header, which holds the nonce, spread and public system, then the message
-  // xored with the keystream, all as hex
+  // the format's header, which holds the nonce, spread and public system, after a one-time public
+  // key in the public key format, then the message xored with the keystream, all as hex
   ciphertext: string
 }
 
@@ -88,4 +88,30 @@ export type KeyedOpened = {
   system: BodyValues[]
   spread: number
   nonce: string
+}
+
+export type PublicKeyEncryptRequest = {
+  system: BodyValues[]
+  // the recipient's, 32 bytes as hex
+  public_key: string
+  // 1e-6 when left out
+  spread?: number
+  message: string
+}
+
+export type PublicKeySealed = Sealed & {
+  // from the secret key the one-time key makes, which never leaves the server
+  orbit: KeyedDerivation
+}
+
+export type PublicKeyDecryptRequest = {
+  // 32 bytes as hex; the one-time public key, nonce, spread and public system are in the
+  // ciphertext's header
+  private_key: string
+  ciphertext: string
+}
+
+export type PublicKeyOpened = KeyedOpened & {
+  // from the secret key the private key makes, which never leaves the server
+  orbit: KeyedDerivation
 }

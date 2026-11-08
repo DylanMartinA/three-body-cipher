@@ -17,11 +17,14 @@ class Keypair:
     public: bytes
 
 
-def new_keypair() -> Keypair:
-    # any 32 bytes make an x25519 private key, which clamps them itself
-    private = secrets.token_bytes(KEY_SIZE)
+def keypair(private: bytes) -> Keypair:
     public = X25519PrivateKey.from_private_bytes(private).public_key().public_bytes_raw()
     return Keypair(private=private, public=public)
+
+
+def new_keypair() -> Keypair:
+    # any 32 bytes make an x25519 private key, which clamps them itself
+    return keypair(secrets.token_bytes(KEY_SIZE))
 
 
 def shared_secret(private: bytes, public: bytes) -> bytes:

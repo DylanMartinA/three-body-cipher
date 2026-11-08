@@ -22,12 +22,16 @@ def encrypt_to_public_key(
     spread: float,
     plaintext: bytes,
     params: PublicParams,
+    *,
+    one_time: Keypair | None = None,
+    nonce: bytes | None = None,
 ) -> bytes:
-    # a fresh one-time keypair for every message, whose private key is dropped here
-    one_time = new_keypair()
-    secret = sender_secret_key(one_time, recipient_public)
-    keyed = keyed_encrypt(secret, system, spread, plaintext, params)
-    return FORMAT_TAG + one_time.public + keyed[len(KEYED_TAG) :]
+    # a fresh one-time keypair and nonce for every message, unless the caller makes them to
+    # derive the same keyed orbit
+    sender = new_keypair() if one_time is None else one_time
+    secret = sender_secret_key(sender, recipient_public)
+    keyed = keyed_encrypt(secret, system, spread, plaintext, params, nonce=nonce)
+    return FORMAT_TAG + sender.public + keyed[len(KEYED_TAG) :]
 
 
 def split_ciphertext(ciphertext: bytes) -> tuple[bytes, bytes]:

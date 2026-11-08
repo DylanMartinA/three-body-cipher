@@ -5,6 +5,10 @@ import type {
   KeyedDeriveRequest,
   KeyedEncryptRequest,
   KeyedOpened,
+  PublicKeyDecryptRequest,
+  PublicKeyEncryptRequest,
+  PublicKeyOpened,
+  PublicKeySealed,
   Sealed,
   StartingSystem,
   SystemRequest,
@@ -37,6 +41,15 @@ export function keyedEncrypt(body: KeyedEncryptRequest): Promise<Sealed> {
 
 export function keyedDecrypt(body: KeyedDecryptRequest): Promise<KeyedOpened> {
   return request('/api/keyed/decrypt', body)
+}
+
+// the server makes the one-time key, so the keyed orbit comes back with the ciphertext
+export function publicKeyEncrypt(body: PublicKeyEncryptRequest): Promise<PublicKeySealed> {
+  return request('/api/public-key/encrypt', body)
+}
+
+export function publicKeyDecrypt(body: PublicKeyDecryptRequest): Promise<PublicKeyOpened> {
+  return request('/api/public-key/decrypt', body)
 }
 
 // keys and messages only ever travel in a POST body, never in the url

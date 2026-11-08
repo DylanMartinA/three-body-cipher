@@ -8,7 +8,15 @@ import {
   showDecrypted,
 } from '../message'
 
-const READY: ActionState = { keySet: true, cap: 16032, busy: false }
+const READY: ActionState = {
+  mode: 'secret',
+  keySet: true,
+  recipientSet: false,
+  cap: 16032,
+  usable: true,
+  canDecrypt: true,
+  busy: false,
+}
 const HEADER = {
   system: [{ mass: 1, x: 0.5, y: 0, z: 0, vx: 0, vy: 0.4, vz: 0 }],
   spread: 1e-6,
@@ -43,7 +51,7 @@ describe('Encrypt and Decrypt', () => {
   it('are both off without a secret key, which the note asks for', () => {
     type(message.text, 'Meet at nine')
     type(message.paste, '33626b31')
-    showActions(message, { ...READY, keySet: false })
+    showActions(message, { ...READY, keySet: false, canDecrypt: false })
     expect(message.encrypt.disabled).toBe(true)
     expect(message.decrypt.disabled).toBe(true)
     expect(message.note.textContent).toBe('Set a secret key in Keys first')
@@ -74,6 +82,28 @@ describe('Encrypt and Decrypt', () => {
     expect(message.encrypt.disabled).toBe(true)
     expect(message.decrypt.disabled).toBe(true)
     expect(message.note.textContent).toBe('Uses 0 of 16032 keystream bytes')
+  })
+
+  it('to a public key wait for a recipient and a usable system, but no keyed orbit', () => {
+    const publicKeys: ActionState = { ...READY, mode: 'public', keySet: false, cap: null }
+    type(message.text, 'Meet at nine')
+    showActions(message, publicKeys)
+    expect(message.encrypt.disabled).toBe(true)
+    expect(message.note.textContent).toBe("Set the recipient's public key in Keys first")
+    showActions(message, { ...publicKeys, recipientSet: true, usable: false })
+    expect(message.encrypt.disabled).toBe(true)
+    expect(message.note.textContent).toBe('Waiting for a usable system')
+    showActions(message, { ...publicKeys, recipientSet: true })
+    expect(message.encrypt.disabled).toBe(false)
+    expect(message.note.textContent).toBe('Encrypts 12 bytes for the recipient')
+  })
+
+  it('decrypt with either kind of key', () => {
+    type(message.paste, '33627031')
+    showActions(message, { ...READY, mode: 'public', keySet: false, canDecrypt: true })
+    expect(message.decrypt.disabled).toBe(false)
+    showActions(message, { ...READY, canDecrypt: false })
+    expect(message.decrypt.disabled).toBe(true)
   })
 
   it('decrypt only once something is pasted, and sends it trimmed', () => {

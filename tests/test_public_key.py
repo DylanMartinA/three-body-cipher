@@ -7,6 +7,7 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X
 from threebody.public_key import (
     KEY_DOMAIN,
     Keypair,
+    keypair,
     new_keypair,
     recipient_secret_key,
     secret_key,
@@ -43,6 +44,12 @@ def test_a_keypair_is_32_private_bytes_and_their_x25519_public_key() -> None:
     assert len(keypair.private) == len(keypair.public) == 32
     expected = X25519PrivateKey.from_private_bytes(keypair.private).public_key().public_bytes_raw()
     assert keypair.public == expected
+
+
+def test_a_given_private_key_gets_its_x25519_public_key() -> None:
+    private = hashlib.sha256(b'a given private key').digest()
+    expected = X25519PrivateKey.from_private_bytes(private).public_key().public_bytes_raw()
+    assert keypair(private) == Keypair(private=private, public=expected)
 
 
 def test_every_keypair_is_fresh() -> None:

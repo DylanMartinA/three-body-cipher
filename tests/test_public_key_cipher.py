@@ -139,6 +139,24 @@ def test_every_message_gets_a_fresh_one_time_key_and_nonce() -> None:
         assert decrypt_with_private_key(recipient(), ciphertext, params()) == MESSAGE
 
 
+def test_a_one_time_key_and_nonce_the_caller_makes_are_the_ones_in_the_header() -> None:
+    one_time, nonce = new_keypair(), bytes(range(NONCE_SIZE))
+    ciphertext = encrypt_to_public_key(
+        recipient().public,
+        list(demo_system()),
+        SPREAD,
+        MESSAGE,
+        params(),
+        one_time=one_time,
+        nonce=nonce,
+    )
+    assert ciphertext[KEY_START:NONCE_START] == one_time.public
+    assert ciphertext[NONCE_START:VALUES_START] == nonce
+    secret = sender_secret_key(one_time, recipient().public)
+    assert ciphertext[HEADER_SIZE:] == xor(MESSAGE, keystream_for(secret, nonce, len(MESSAGE)))
+    assert decrypt_with_private_key(recipient(), ciphertext, params()) == MESSAGE
+
+
 def test_a_wrong_private_key_gives_other_bytes_without_an_error() -> None:
     ciphertext = seal(MESSAGE)
     one_time_public = ciphertext[KEY_START:NONCE_START]
