@@ -1,7 +1,14 @@
 import { Color, GridHelper, PerspectiveCamera, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { SampledPositions } from '../api/types'
-import { type Orbit, createOrbit, disposeOrbit, placeOrbit } from './bodies'
+import {
+  FAINT_ORDER,
+  type Orbit,
+  createOrbit,
+  disposeOrbit,
+  faintColor,
+  placeOrbit,
+} from './bodies'
 import { type Insets, type Region, fitDistance, regionOf } from './framing'
 
 export type OrbitView = {
@@ -54,13 +61,22 @@ export function resizeView(view: OrbitView, width: number, height: number, inset
   camera.updateProjectionMatrix()
 }
 
-// leaves the camera where it is, so editing doesn't move it; resetCamera frames the new orbit
+// leaves the camera where it is, so editing doesn't move it; resetCamera frames every orbit drawn
 export function showOrbits(view: OrbitView, masses: number[], drawn: Drawn[]): void {
-  const region = regionOf(drawn.flatMap(({ steps }) => steps.positions))
+  const region = regionOf(drawn.map(({ steps }) => steps))
   clearOrbits(view)
   const colors = masses.map((_, index) => cssValue(`--color-body-${index + 1}`))
+  const background = cssValue('--color-background')
+  const faintColors = colors.map((color) => faintColor(color, background))
   view.orbits = drawn.map(({ steps, faint }) =>
-    createOrbit(masses, steps.times, steps.positions, colors, region.radius, faint),
+    createOrbit(
+      masses,
+      steps.times,
+      steps.positions,
+      faint ? faintColors : colors,
+      region.radius,
+      faint,
+    ),
   )
   for (const orbit of view.orbits) {
     for (const { sphere, trail } of orbit.bodies) view.scene.add(sphere, trail)
@@ -105,6 +121,8 @@ function gridUnder(region: Region): GridHelper {
   const grid = new GridHelper(4 * region.radius, GRID_DIVISIONS, color, color)
   // GridHelper lies in xz, so turn it into the xy plane
   grid.rotation.x = Math.PI / 2
+  // a faint orbit writes no depth, so the grid goes down first
+  grid.renderOrder = FAINT_ORDER - 1
   grid.position.set(region.center.x, region.center.y, region.center.z - region.radius)
   return grid
 }

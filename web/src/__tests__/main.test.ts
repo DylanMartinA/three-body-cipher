@@ -11,14 +11,17 @@ import type {
   PublicKeyOpened,
 } from '../api/types'
 
-// whether each orbit drawn is faint, for every time the scene draws
-const scene = vi.hoisted(() => ({ drawn: [] as boolean[][] }))
+// whether each orbit drawn is faint, for every time the scene draws, and how often the camera was
+// framed
+const scene = vi.hoisted(() => ({ drawn: [] as boolean[][], framed: 0 }))
 
 // the page as it runs, against a fake api, with the parts that need webgl or a 2d canvas left out
 vi.mock('../scene/view', () => ({
   createView: () => ({ orbits: [] }),
   resizeView: () => {},
-  resetCamera: () => {},
+  resetCamera: () => {
+    scene.framed += 1
+  },
   showOrbits: (_view: unknown, _masses: unknown, drawn: { faint: boolean }[]) => {
     scene.drawn.push(drawn.map((orbit) => orbit.faint))
   },
@@ -167,6 +170,7 @@ beforeEach(async () => {
   vi.resetModules()
   sent = []
   scene.drawn = []
+  scene.framed = 0
   document.body.innerHTML =
     '<canvas id="scene"></canvas><aside id="panel"></aside><div id="bar"></div>'
   vi.stubGlobal('requestAnimationFrame', () => 0)
@@ -187,10 +191,13 @@ afterEach(() => {
 })
 
 describe('encrypt', () => {
-  it('is off until a key is set and its keyed orbit derived', async () => {
+  it('is off until a key is set, its keyed orbit derived and a message typed', async () => {
+    type(field<HTMLTextAreaElement>('Message'), 'Meet at nine')
     expect(button('Encrypt').disabled).toBe(true)
     await generateKey()
     expect(button('Encrypt').disabled).toBe(false)
+    type(field<HTMLTextAreaElement>('Message'), '')
+    expect(button('Encrypt').disabled).toBe(true)
   })
 
   it('uses exactly what derived the keyed orbit on screen', async () => {
@@ -266,6 +273,7 @@ describe('decrypt', () => {
     await vi.waitFor(() =>
       expect(bodies<KeyedDeriveRequest>('/api/keyed/derive').at(-1)!.nonce).toBe(HEADER_NONCE),
     )
+    type(field<HTMLTextAreaElement>('Message'), 'Meet at ten')
     await vi.waitFor(() => expect(button('Encrypt').disabled).toBe(false))
     const sealed = await encrypt('Meet at ten')
     expect(sealed.nonce).not.toBe(HEADER_NONCE)
@@ -411,5 +419,20 @@ describe('a secret key', () => {
       'This ciphertext is for a public key: set your keypair in Keys',
     )
     expect(sent).toHaveLength(before)
+  })
+})
+
+describe('the camera', () => {
+  it('frames a starting point, then both orbits once its first keyed orbit arrives', async () => {
+    const framedAtStart = scene.framed
+    expect(framedAtStart).toBeGreaterThan(0)
+    await generateKey()
+    expect(scene.framed).toBe(framedAtStart + 1)
+    // later keyed orbits for the same starting point leave the camera alone
+    document.querySelector<HTMLSelectElement>('#bar select')!.value = '0.0001'
+    document.querySelector<HTMLSelectElement>('#bar select')!.dispatchEvent(new Event('change'))
+    await vi.waitFor(() => expect(bodies('/api/keyed/derive')).toHaveLength(2))
+    await vi.waitFor(() => expect(status().textContent).toMatch(/^Derived the keyed orbit/))
+    expect(scene.framed).toBe(framedAtStart + 1)
   })
 })

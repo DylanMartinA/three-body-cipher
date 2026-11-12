@@ -80,9 +80,10 @@ export function messageBytes(text: string): number {
 
 // Encrypt says what it would use, or why it can't run
 export function showActions(message: Message, state: ActionState): void {
-  const note = encryptNote(messageBytes(message.text.value), state)
+  const bytes = messageBytes(message.text.value)
+  const note = encryptNote(bytes, state)
   message.note.textContent = note.text
-  message.encrypt.disabled = note.blocked || state.busy
+  message.encrypt.disabled = note.blocked || state.busy || bytes === 0
   message.decrypt.disabled = !state.canDecrypt || state.busy || message.paste.value.trim() === ''
 }
 

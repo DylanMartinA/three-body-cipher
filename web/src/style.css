@@ -69,6 +69,11 @@ select:disabled {
   opacity: 0.5;
 }
 
+::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
 :focus-visible {
   outline: 2px solid var(--color-text);
   outline-offset: 2px;

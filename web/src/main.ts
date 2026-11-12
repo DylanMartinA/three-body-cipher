@@ -136,8 +136,10 @@ let checked: Checked | null = null
 // the checked system passed every check, so it can be keyed
 let usable = false
 let keyed: Keyed | null = null
-// a new starting point gets the camera framed on it and playback from the start
+// a new starting point plays from the start and gets the camera framed on it, framed again when
+// its first keyed orbit arrives so the two fit together
 let fresh = true
+let keyedFramed = false
 
 const checks = createQueue((system: BodyValues[]) => validate({ system }), checkAnswered)
 const derives = createQueue((request: KeyedDeriveRequest) => {
@@ -162,6 +164,7 @@ function startFrom(system: BodyValues[]): void {
   window.clearTimeout(settleTimer)
   showSystem(editor, system)
   fresh = true
+  keyedFramed = false
   check(system)
 }
 
@@ -373,6 +376,10 @@ function loadPublicHeader(opened: PublicKeyOpened): void {
 // the keystream bits go with the keyed orbit drawn
 function draw(): void {
   if (drawOrbits(stage, checked, keyed, keyedBySecret(), fresh)) fresh = false
+  if (keyed !== null && !keyedFramed) {
+    resetCamera(stage.view)
+    keyedFramed = true
+  }
   showKeystream(keystream, keyed === null ? null : keyed.derivation)
 }
 

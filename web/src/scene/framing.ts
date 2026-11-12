@@ -1,30 +1,69 @@
 import { Vector3 } from 'three'
+import type { SampledPositions } from '../api/types'
 
 export type Region = { center: Vector3; radius: number }
 
 // pixels along the right and bottom edges that floating controls cover
 export type Insets = { right: number; bottom: number }
 
-// tracks are flat x, y, z lists; the center is the middle of their bounding box
-export function regionOf(tracks: number[][]): Region {
-  const min = new Vector3(Infinity, Infinity, Infinity)
-  const max = new Vector3(-Infinity, -Infinity, -Infinity)
-  const point = new Vector3()
-  for (const track of tracks) {
-    for (let index = 0; index < track.length; index += 3) {
-      point.fromArray(track, index)
-      min.min(point)
-      max.max(point)
+// the share of the bodies' time left out at each end of every axis, so a body that wanders far
+// for a moment doesn't shrink the rest of the orbit to a dot
+const TRIM = 0.05
+
+// where the bodies spend most of their time over every run drawn: the box each axis spans once
+// TRIM of their time is left out at either end, out to the farthest step inside it. It never
+// reaches past the full extent. The drawn steps are thinned by distance, so each counts for half
+// the time to its neighbors
+export function regionOf(runs: SampledPositions[]): Region {
+  const axes: number[][] = [[], [], []]
+  const weights: number[] = []
+  for (const { times, positions } of runs) {
+    const last = times.length - 1
+    for (const track of positions) {
+      for (let index = 0; index <= last; index += 1) {
+        for (let axis = 0; axis < 3; axis += 1) axes[axis].push(track[3 * index + axis])
+        weights.push((times[Math.min(index + 1, last)] - times[Math.max(index - 1, 0)]) / 2)
+      }
     }
   }
-  const center = min.clone().add(max).multiplyScalar(0.5)
+  const spans = axes.map((values) => trimmedSpan(values, weights))
+  const center = new Vector3(...spans.map(([low, high]) => (low + high) / 2))
+  const point = new Vector3()
   let radius = 0
-  for (const track of tracks) {
-    for (let index = 0; index < track.length; index += 3) {
-      radius = Math.max(radius, point.fromArray(track, index).distanceTo(center))
-    }
+  for (let index = 0; index < weights.length; index += 1) {
+    const inside = spans.every(([low, high], axis) => {
+      const value = axes[axis][index]
+      return value >= low && value <= high
+    })
+    if (!inside) continue
+    point.set(axes[0][index], axes[1][index], axes[2][index])
+    radius = Math.max(radius, point.distanceTo(center))
   }
   return { center, radius }
+}
+
+// the values TRIM and 1 - TRIM of the way through the total weight
+function trimmedSpan(values: number[], weights: number[]): [number, number] {
+  const order = values
+    .map((_, index) => index)
+    .sort((first, second) => values[first] - values[second])
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  const reached: number[] = []
+  let running = 0
+  for (const index of order) {
+    running += weights[index]
+    reached.push(running)
+  }
+  const at = (share: number) =>
+    values[
+      order[
+        Math.max(
+          reached.findIndex((sum) => sum >= share * total),
+          0,
+        )
+      ]
+    ]
+  return [at(TRIM), at(1 - TRIM)]
 }
 
 // distance at which a sphere just fits the uncovered part of the viewport, once the view offset

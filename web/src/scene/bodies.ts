@@ -19,14 +19,30 @@ export type Orbit = { bodies: BodyMeshes[]; times: number[] }
 
 // the heaviest body's radius, as a fraction of the orbit's radius
 const LARGEST_BODY = 0.02
-// how much of its color a faint orbit keeps, so the bright one reads as the one that counts
-const FAINT_OPACITY = 0.3
+// how much of its color a faint orbit keeps against the background, so the bright one reads as the
+// one that counts
+const FAINT_SHARE = 0.3
+// after the grid and before the bright orbit, which is never hidden by a faint one
+export const FAINT_ORDER = -1
 
 // equal density, so the radius goes as the cube root of the mass
 export function bodyRadius(mass: number, heaviest: number, orbitRadius: number): number {
   return LARGEST_BODY * orbitRadius * Math.cbrt(mass / heaviest)
 }
 
+// solid rather than see-through, since a see-through trail that retraces itself, as a periodic
+// orbit's does, adds up to full strength. Mixed on the hex channels, as the blending was
+export function faintColor(color: string, background: string): string {
+  const channels = [1, 3, 5].map((start) => {
+    const [own, behind] = [color, background].map((hex) =>
+      parseInt(hex.slice(start, start + 2), 16),
+    )
+    return Math.round(behind + FAINT_SHARE * (own - behind))
+  })
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+}
+
+// a faint orbit's colors come from faintColor
 export function createOrbit(
   masses: number[],
   times: number[],
@@ -36,16 +52,17 @@ export function createOrbit(
   faint: boolean,
 ): Orbit {
   const heaviest = Math.max(...masses)
-  const opacity = faint ? { transparent: true, opacity: FAINT_OPACITY, depthWrite: false } : {}
+  const depth = { depthWrite: !faint }
   const bodies = tracks.map((track, index) => {
     const radius = bodyRadius(masses[index], heaviest, orbitRadius)
     const sphere = new Mesh(
       new SphereGeometry(radius, 24, 16),
-      new MeshBasicMaterial({ color: colors[index], ...opacity }),
+      new MeshBasicMaterial({ color: colors[index], ...depth }),
     )
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new Float32BufferAttribute(track, 3))
-    const trail = new Line(geometry, new LineBasicMaterial({ color: colors[index], ...opacity }))
+    const trail = new Line(geometry, new LineBasicMaterial({ color: colors[index], ...depth }))
+    if (faint) sphere.renderOrder = trail.renderOrder = FAINT_ORDER
     return { sphere, trail, track }
   })
   return { bodies, times }

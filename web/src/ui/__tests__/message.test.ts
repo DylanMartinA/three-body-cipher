@@ -98,6 +98,15 @@ describe('Encrypt and Decrypt', () => {
     expect(message.note.textContent).toBe('Encrypts 12 bytes for the recipient')
   })
 
+  it('encrypt nothing while the message box is empty, though the note still counts', () => {
+    showActions(message, READY)
+    expect(message.encrypt.disabled).toBe(true)
+    expect(message.note.textContent).toBe('Uses 0 of 16032 keystream bytes')
+    type(message.text, ' ')
+    showActions(message, READY)
+    expect(message.encrypt.disabled).toBe(false)
+  })
+
   it('decrypt with either kind of key', () => {
     type(message.paste, '33627031')
     showActions(message, { ...READY, mode: 'public', keySet: false, canDecrypt: true })

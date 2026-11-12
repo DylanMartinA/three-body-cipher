@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { SampledPositions } from '../../api/types'
 import { fitDistance, regionOf } from '../framing'
 
 const noInsets = { right: 0, bottom: 0 }
@@ -24,20 +25,76 @@ describe('fitDistance', () => {
   })
 })
 
+// one body's drawn steps, as the api sends them
+function track(times: number[], points: number[][]): SampledPositions {
+  return { times, positions: [points.flat()] }
+}
+
 describe('regionOf', () => {
-  it('centers on the bounding box of every track', () => {
+  it('centers on the box the bodies spend their time in, out to its farthest step', () => {
+    // a unit circle in the xy plane at z = 2, evenly in time
+    const angles = Array.from({ length: 41 }, (_, index) => (index * Math.PI) / 20)
     const region = regionOf([
-      [0, 0, 0, 2, 0, 0],
-      [0, 4, 0, 0, 0, 2],
+      track(
+        angles.map((_, index) => index / 4),
+        angles.map((angle) => [Math.cos(angle), Math.sin(angle), 2]),
+      ),
     ])
-    expect(region.center.toArray()).toEqual([1, 2, 1])
+    expect(region.center.x).toBeCloseTo(0, 1)
+    expect(region.center.y).toBeCloseTo(0, 1)
+    expect(region.center.z).toBe(2)
+    expect(region.radius).toBeGreaterThan(0.9)
+    expect(region.radius).toBeLessThanOrEqual(1)
   })
 
-  it('reaches the farthest sample rather than the corners of the box', () => {
+  it('leaves out a brief excursion', () => {
+    // a unit circle for ten time units, then one short step out to x = 50
+    const angles = Array.from({ length: 41 }, (_, index) => (index * Math.PI) / 20)
+    const times = [...angles.map((_, index) => index / 4), 10.1]
+    const points = [...angles.map((angle) => [Math.cos(angle), Math.sin(angle), 0]), [50, 0, 0]]
+    expect(regionOf([track(times, points)]).radius).toBeLessThanOrEqual(1)
+  })
+
+  it('weighs each step by the time around it, not by how many steps there are', () => {
+    // nearly ten time units from x = -1 to 1, then twenty steps crowded at x = 10 in the last 0.3
+    const crowded = Array.from({ length: 20 }, (_, index) => 9.71 + 0.015 * index)
     const region = regionOf([
-      [-1, 0, 0, 1, 0, 0],
-      [0, -1, 0, 0, 1, 0],
+      track(
+        [0, 4.85, 9.7, ...crowded],
+        [[-1, 0, 0], [0, 0, 0], [1, 0, 0], ...crowded.map(() => [10, 0, 0])],
+      ),
     ])
-    expect(region.radius).toBeCloseTo(1)
+    expect(region.center.x).toBe(0)
+    expect(region.radius).toBe(1)
+  })
+
+  it('takes every run drawn together, the keyed one as much as the public one', () => {
+    const times = [0, 1, 2]
+    const at = (x: number) =>
+      track(
+        times,
+        times.map(() => [x, 0, 0]),
+      )
+    const region = regionOf([at(0), at(4)])
+    expect(region.center.toArray()).toEqual([2, 0, 0])
+    expect(region.radius).toBe(2)
+  })
+
+  it('never reaches past the full extent, though a body leaves for good', () => {
+    // two bodies stay at the origin while the third flies out to x = 20
+    const times = Array.from({ length: 21 }, (_, index) => index)
+    const region = regionOf([
+      {
+        times,
+        positions: [
+          times.flatMap(() => [0, 0, 0]),
+          times.flatMap(() => [0, 0, 0]),
+          times.flatMap((time) => [time, 0, 0]),
+        ],
+      },
+    ])
+    expect(region.center.x - region.radius).toBeGreaterThanOrEqual(0)
+    expect(region.center.x + region.radius).toBeLessThanOrEqual(20)
+    expect(region.radius).toBeLessThan(10)
   })
 })

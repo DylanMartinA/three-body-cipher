@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyRadius, createOrbit, placeOrbit, stepIndex } from '../bodies'
+import { FAINT_ORDER, bodyRadius, createOrbit, faintColor, placeOrbit, stepIndex } from '../bodies'
 
 describe('bodyRadius', () => {
   it('scales with the orbit', () => {
@@ -46,11 +46,23 @@ describe('placeOrbit', () => {
     expect(orbit.bodies.map((body) => body.trail.geometry.drawRange.count)).toEqual([2, 2])
   })
 
-  it('draws a faint orbit see-through, in the same colors', () => {
-    const faint = createOrbit([1, 2], times, tracks, ['#ffffff', '#000000'], 1, true)
+  it('draws a faint orbit solid, under the bright one and writing no depth', () => {
+    const faint = createOrbit([1, 2], times, tracks, ['#4d4d4d', '#000000'], 1, true)
     const bright = createOrbit([1, 2], times, tracks, ['#ffffff', '#000000'], 1, false)
-    expect(faint.bodies[0].trail.material.opacity).toBeLessThan(1)
-    expect(bright.bodies[0].trail.material.opacity).toBe(1)
-    expect(faint.bodies[1].sphere.material.color.getHexString()).toBe('000000')
+    for (const { sphere, trail } of faint.bodies) {
+      expect([sphere.material.transparent, trail.material.transparent]).toEqual([false, false])
+      expect([sphere.material.depthWrite, trail.material.depthWrite]).toEqual([false, false])
+      expect([sphere.renderOrder, trail.renderOrder]).toEqual([FAINT_ORDER, FAINT_ORDER])
+    }
+    expect(faint.bodies[0].trail.material.color.getHexString()).toBe('4d4d4d')
+    expect(bright.bodies[0].trail.material.depthWrite).toBe(true)
+    expect(bright.bodies[0].trail.renderOrder).toBeGreaterThan(FAINT_ORDER)
+  })
+})
+
+describe('faintColor', () => {
+  it('goes 30% of the way from the background to the color, channel by channel', () => {
+    expect(faintColor('#ffffff', '#000000')).toBe('#4d4d4d')
+    expect(faintColor('#e6557a', '#0b0c0e')).toBe('#4d222e')
   })
 })
