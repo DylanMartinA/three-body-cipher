@@ -121,6 +121,63 @@ can't serve, such as bodies whose integration stalls.
     curl -s http://127.0.0.1:8000/api/derive -H 'content-type: application/json' \
         -d '{"key": {"demo_seed": "demo seed 2", "demo_nonce": "demo nonce 2"}}'
 
+## Web app
+
+The app in `web/` draws the public and keyed orbits in 3D, and encrypts and decrypts with keys
+held in the page. It needs Node.js 20.19 or later, or 22.12 or later on Node 22. Install its
+packages once:
+
+    npm --prefix web install
+
+Then, from the project root, start the API in one terminal:
+
+    uv run threebody serve
+
+and the app in another:
+
+    npm --prefix web run dev
+
+and open http://127.0.0.1:5173. The app's dev server passes `/api` on to port 8000, so leave the
+API on its default port. If the API isn't running, the app says so instead of drawing anything.
+
+The panel on the right has three sections, one open at a time. System picks a starting system,
+or draws a random one, and has a field for each body's mass, position and velocity; the line
+under them says whether the system can carry a keyed orbit. Keys holds the keys, and Message
+encrypts and decrypts. The bar along the bottom plays the run, sets the spread of the keyed orbit
+and shows how far it has moved from the public one. Drag the scene to rotate it, scroll to zoom,
+and use Reset view to frame the orbits again.
+
+With a shared secret key, both sides hold the same key:
+
+1. Under Keys, keep Shared secret key and press Generate, or paste a key someone gave you. The
+   keyed orbit appears bright over the faint public one.
+2. Under Message, type a message, press Encrypt, and copy the ciphertext. Each message gets a
+   fresh nonce.
+3. To read one, paste the ciphertext and press Decrypt. The system, spread and nonce come from
+   its header, and the orbit it was made with is drawn.
+
+With public keys, each side has a keypair, and a message goes to the recipient's public key:
+
+1. Under Keys, choose Public keys and press Generate, or paste a private key you copied earlier.
+   Your public key is shown in full for others to send you messages.
+2. Paste the recipient's public key, or press Use mine to send a message to yourself.
+3. Under Message, type a message and press Encrypt. The scene shows the public system until
+   then, since the server makes a one-time key for every message and derives the keyed orbit
+   from it.
+4. Decrypt reads the ciphertext's format and uses your private key or the shared secret key to
+   match, switching Keys over if needed.
+
+To try it alone: choose Public keys, Generate, Use mine, encrypt a message, copy its ciphertext
+into the field under it, and press Decrypt. Then Generate a new keypair and decrypt the same
+ciphertext again: a wrong private key gives bytes that aren't text, shown as hex, and a different
+keyed orbit, just as a wrong secret key does.
+
+Keys exist only in the open page. Nothing stores them, so reloading or closing the page loses
+them; copy any you want to keep. The secret key and your private key show only their first four
+digits, and reach the API only in request bodies. Keypairs come from the browser's WebCrypto
+X25519, and a browser without it says so under Keys, where it can still encrypt to a recipient's
+public key.
+
 ## Notebooks
 
 The notebooks in `notebooks/` call into the `threebody` package. Start JupyterLab from the project
