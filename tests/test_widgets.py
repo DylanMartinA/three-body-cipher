@@ -1,5 +1,7 @@
+import io
 import socket
 from dataclasses import astuple
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -31,6 +33,7 @@ from threebody.widgets import (
     FRAME_STEP,
     PLAY_INTERVAL,
     SLIDER_RANGES,
+    VIEWER_PAGE,
     demo_panel,
     nudged_title,
     preformatted,
@@ -226,10 +229,24 @@ def test_two_bodies_starting_in_the_same_place_keep_the_last_run_on_screen() -> 
     assert controls.status.value.startswith('Largest relative energy error')
 
 
+def fetching_pages(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[str]:
+    # the page lands in the working directory, and nothing in tests downloads it
+    monkeypatch.chdir(tmp_path)
+    urls: list[str] = []
+
+    def fetched(url: str) -> io.BytesIO:
+        urls.append(url)
+        return io.BytesIO(b'<h1>viewer</h1>')
+
+    monkeypatch.setattr(widgets, 'urlopen', fetched)
+    return urls
+
+
 def started_viewer(
-    controls: widgets.SimulationControls, monkeypatch: pytest.MonkeyPatch
+    controls: widgets.SimulationControls, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> tuple[rebound.Simulation, list[int]]:
-    # no server in tests: it listens on the network and fetches rebound.html when that is missing
+    # no server in tests, since it listens on the network
+    fetching_pages(monkeypatch, tmp_path)
     ports: list[int] = []
     monkeypatch.setattr(rebound.Simulation, 'start_server', lambda viewer, port: ports.append(port))
     return start_viewer(controls), ports
@@ -251,11 +268,11 @@ def viewer_matches(
 
 
 def test_the_viewer_starts_on_a_free_port_at_the_current_sample(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     controls = simulation_controls('pythagorean')
     controls.play.value = 200
-    viewer, ports = started_viewer(controls, monkeypatch)
+    viewer, ports = started_viewer(controls, monkeypatch, tmp_path)
     assert controls.viewer is viewer
     assert viewer_matches(viewer, controls, 200)
     (port,) = ports
@@ -264,15 +281,36 @@ def test_the_viewer_starts_on_a_free_port_at_the_current_sample(
 
 
 def test_the_viewer_follows_the_play_position_and_reruns(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     controls = simulation_controls('pythagorean')
-    viewer, _ = started_viewer(controls, monkeypatch)
+    viewer, _ = started_viewer(controls, monkeypatch, tmp_path)
     controls.play.value = 500
     assert viewer_matches(viewer, controls, 500)
     controls.sliders[0]['mass'].value = 3.5
     assert viewer.particles[0].m == 3.5
     assert viewer_matches(viewer, controls, 500)
+
+
+def test_the_viewer_page_comes_from_the_installed_release_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    urls = fetching_pages(monkeypatch, tmp_path)
+    widgets.pin_viewer_page()
+    widgets.pin_viewer_page()
+    assert urls == [
+        f'https://github.com/hannorein/rebound/releases/download/{rebound.__version__}/rebound.html'
+    ]
+    assert VIEWER_PAGE.read_bytes() == b'<h1>viewer</h1>'
+
+
+def test_a_page_left_from_another_release_is_replaced(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fetching_pages(monkeypatch, tmp_path)
+    VIEWER_PAGE.write_text('<h1>latest</h1>')
+    widgets.pin_viewer_page()
+    assert VIEWER_PAGE.read_bytes() == b'<h1>viewer</h1>'
 
 
 def shows_key_frame(panel: widgets.DemoPanel, index: int) -> bool:

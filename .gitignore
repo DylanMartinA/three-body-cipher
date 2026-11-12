@@ -6,8 +6,8 @@ __pycache__/
 .ruff_cache/
 .ipynb_checkpoints/
 
-# fetched by rebound's web viewer the first time it starts
-rebound.html
+# the viewer page for the installed rebound release, fetched the first time the viewer starts
+rebound*.html
 
 # web frontend
 web/node_modules/

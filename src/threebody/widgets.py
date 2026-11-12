@@ -1,6 +1,9 @@
 import html
+import shutil
 import socket
 from dataclasses import dataclass
+from pathlib import Path
+from urllib.request import urlopen
 
 import ipywidgets as widgets
 import numpy as np
@@ -51,6 +54,9 @@ FRAME_STEP = 5
 # at t = 0
 NUDGED_FIELD: BodyField = 'vx'
 DEFAULT_NUDGE = 1e-8
+# rebound serves this from the working directory, and when it's missing downloads the page from
+# its latest release, which can be newer than the installed library
+VIEWER_PAGE = Path('rebound.html')
 
 
 @dataclass
@@ -193,9 +199,20 @@ def free_port() -> int:
         return int(probe.getsockname()[1])
 
 
+def pin_viewer_page() -> None:
+    version = rebound.__version__
+    pinned = Path(f'rebound-{version}.html')
+    if not pinned.exists():
+        url = f'https://github.com/hannorein/rebound/releases/download/{version}/rebound.html'
+        with urlopen(url) as response:
+            pinned.write_bytes(response.read())
+    shutil.copyfile(pinned, VIEWER_PAGE)
+
+
 def start_viewer(controls: SimulationControls) -> rebound.Simulation:
     viewer = build_simulation(controls.bodies)
     show_sample(viewer, controls.bodies, controls.original, controls.play.value)
+    pin_viewer_page()
     # a fresh port each time, so running the cell again never meets a server still running
     viewer.start_server(port=free_port())
     controls.viewer = viewer
