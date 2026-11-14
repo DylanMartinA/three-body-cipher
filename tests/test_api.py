@@ -12,7 +12,7 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
-import httpx
+import httpx2
 import numpy as np
 import pytest
 from fastapi.routing import APIRoute
@@ -108,7 +108,7 @@ def texts(value: Any) -> Iterator[str]:
 def client(caplog: pytest.LogCaptureFixture) -> Iterator[TestClient]:
     responses: list[str] = []
 
-    def keep(response: httpx.Response) -> None:
+    def keep(response: httpx2.Response) -> None:
         response.read()
         # every response the api sends is json, errors included
         responses.append('\n'.join(texts(response.json())))
@@ -189,7 +189,7 @@ def without_seconds(orbit: dict[str, Any]) -> dict[str, Any]:
     return {name: value for name, value in orbit.items() if name != 'derive_seconds'}
 
 
-def detail(response: httpx.Response, status: int) -> str:
+def detail(response: httpx2.Response, status: int) -> str:
     assert response.status_code == status
     message = response.json()['detail']
     assert isinstance(message, str)
@@ -803,7 +803,7 @@ def test_keyed_encrypt_refuses_what_it_cannot_seal(
 
 
 def test_keyed_encrypt_refuses_text_that_is_not_unicode(client: TestClient) -> None:
-    # json.dumps escapes the lone surrogate, where httpx would fail to encode it
+    # json.dumps escapes the lone surrogate, where httpx2 would fail to encode it
     body = json.dumps(keyed_request(figure_eight(), message='\ud800'))
     response = client.post(
         '/api/keyed/encrypt', content=body, headers={'content-type': 'application/json'}

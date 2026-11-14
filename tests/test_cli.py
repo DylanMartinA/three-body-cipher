@@ -12,7 +12,7 @@ import time
 from dataclasses import asdict, replace
 from pathlib import Path
 
-import httpx
+import httpx2
 import pytest
 import uvicorn
 
@@ -224,9 +224,9 @@ def started_server(port: int) -> subprocess.Popen[str]:
     deadline = time.monotonic() + 30.0
     while True:
         try:
-            httpx.get(f'http://127.0.0.1:{port}/api/health')
+            httpx2.get(f'http://127.0.0.1:{port}/api/health')
             return server
-        except httpx.ConnectError:
+        except httpx2.ConnectError:
             if time.monotonic() > deadline:
                 server.kill()
                 raise
@@ -238,10 +238,10 @@ def test_served_api_answers_on_localhost_and_its_log_holds_no_seed() -> None:
     server = started_server(port)
     api = f'http://127.0.0.1:{port}/api'
     try:
-        health = httpx.get(f'{api}/health')
+        health = httpx2.get(f'{api}/health')
         key = {'seed': FAST_SEED.hex(), 'nonce': NONCE.hex()}
-        derived = httpx.post(f'{api}/derive', json={'key': key}, timeout=30.0)
-        refused = httpx.post(f'{api}/derive', json={'key': {'demo_seed': FAST_SEED.hex()}})
+        derived = httpx2.post(f'{api}/derive', json={'key': key}, timeout=30.0)
+        refused = httpx2.post(f'{api}/derive', json={'key': {'demo_seed': FAST_SEED.hex()}})
     finally:
         server.terminate()
         log, _ = server.communicate(timeout=30.0)
@@ -258,7 +258,7 @@ def test_ctrl_c_stops_the_server_after_it_has_integrated() -> None:
     server = started_server(port)
     try:
         # rebound's own sigint handler goes in with this run's first integration
-        httpx.post(f'http://127.0.0.1:{port}/api/run', json={'preset': 'figure eight'})
+        httpx2.post(f'http://127.0.0.1:{port}/api/run', json={'preset': 'figure eight'})
         server.send_signal(signal.SIGINT)
         server.communicate(timeout=10.0)
     finally:

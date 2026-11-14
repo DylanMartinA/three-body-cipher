@@ -123,7 +123,8 @@ def step_profile(bodies: list[Body]) -> tuple[int, float]:
     sim.heartbeat = watch
     for target in sample_times(sampling_window(DEFAULT_KEYSTREAM)):
         sim.integrate(target, exact_finish_time=1)
-        if sim.t != target:
+        # as run() checks it, since the last step can land on a neighbor of the target
+        if abs(sim.t - target) > math.ulp(target):
             break
     return sim.steps_done, smallest
 
