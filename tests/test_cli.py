@@ -1,6 +1,9 @@
 import hashlib
+import http.client
 import json
+import math
 import re
+import signal
 import socket
 import stat
 import subprocess
@@ -8,15 +11,13 @@ import sys
 import time
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
 import uvicorn
-from fastapi import FastAPI
 
 from threebody.cipher import encrypt
-from threebody.cli import main
+from threebody.cli import SHUTDOWN_GRACE, main
 from threebody.config_files import DEFAULT_PARAMS, PublicParams, load_seed
 from threebody.keystream import DEFAULT_KEYSTREAM, capacity
 from threebody.seeding import NONCE_SIZE
@@ -191,13 +192,13 @@ def test_serve_binds_to_localhost_and_prints_the_url(
     port = free_port()
     bound = []
 
-    def bind_instead_of_serving(app: FastAPI, **options: Any) -> None:
-        # the socket uvicorn would listen on, from the same arguments, without serving
-        listener = uvicorn.Config(app, **options).bind_socket()
+    def bind_instead_of_serving(server: uvicorn.Server) -> None:
+        # the socket uvicorn would listen on, from the same config, without serving
+        listener = server.config.bind_socket()
         bound.append(listener.getsockname())
         listener.close()
 
-    monkeypatch.setattr('threebody.cli.uvicorn.run', bind_instead_of_serving)
+    monkeypatch.setattr('threebody.cli.run_until_signal', bind_instead_of_serving)
     main(['serve', '--port', str(port)])
     assert bound == [('127.0.0.1', port)]
     url = f'http://127.0.0.1:{port}'
@@ -211,8 +212,7 @@ def test_serve_has_no_option_to_listen_anywhere_else(capsys: pytest.CaptureFixtu
     assert 'unrecognized arguments: --host 0.0.0.0' in capsys.readouterr().err
 
 
-def test_served_api_answers_on_localhost_and_its_log_holds_no_seed() -> None:
-    port = free_port()
+def started_server(port: int) -> subprocess.Popen[str]:
     script = Path(sys.executable).parent / 'threebody'
     server = subprocess.Popen(
         [script, 'serve', '--port', str(port)],
@@ -220,18 +220,25 @@ def test_served_api_answers_on_localhost_and_its_log_holds_no_seed() -> None:
         stderr=subprocess.STDOUT,
         text=True,
     )
+    # polling only, the server starts in about a second
+    deadline = time.monotonic() + 30.0
+    while True:
+        try:
+            httpx.get(f'http://127.0.0.1:{port}/api/health')
+            return server
+        except httpx.ConnectError:
+            if time.monotonic() > deadline:
+                server.kill()
+                raise
+            time.sleep(0.1)
+
+
+def test_served_api_answers_on_localhost_and_its_log_holds_no_seed() -> None:
+    port = free_port()
+    server = started_server(port)
     api = f'http://127.0.0.1:{port}/api'
     try:
-        # polling only, the server starts in about a second
-        deadline = time.monotonic() + 30.0
-        while True:
-            try:
-                health = httpx.get(f'{api}/health')
-                break
-            except httpx.ConnectError:
-                if time.monotonic() > deadline:
-                    raise
-                time.sleep(0.1)
+        health = httpx.get(f'{api}/health')
         key = {'seed': FAST_SEED.hex(), 'nonce': NONCE.hex()}
         derived = httpx.post(f'{api}/derive', json={'key': key}, timeout=30.0)
         refused = httpx.post(f'{api}/derive', json={'key': {'demo_seed': FAST_SEED.hex()}})
@@ -244,3 +251,54 @@ def test_served_api_answers_on_localhost_and_its_log_holds_no_seed() -> None:
     assert '"POST /api/derive HTTP/1.1" 200' in log
     seed_hex = FAST_SEED.hex()
     assert not any(seed_hex[start : start + 8] in log.lower() for start in range(57))
+
+
+def test_ctrl_c_stops_the_server_after_it_has_integrated() -> None:
+    port = free_port()
+    server = started_server(port)
+    try:
+        # rebound's own sigint handler goes in with this run's first integration
+        httpx.post(f'http://127.0.0.1:{port}/api/run', json={'preset': 'figure eight'})
+        server.send_signal(signal.SIGINT)
+        server.communicate(timeout=10.0)
+    finally:
+        server.kill()
+    assert server.returncode == 0
+
+
+def tight_binary() -> list[dict[str, float]]:
+    # two bodies on a circular orbit this tight take just under the step limit over the window,
+    # so a keyed orbit from them takes about 14 s to derive here
+    gap = 0.0065
+    speed = math.sqrt(2.0 / gap) / 2.0
+    return [
+        {'mass': 1.0, 'x': -gap / 2, 'y': 0.0, 'z': 0.0, 'vx': 0.0, 'vy': -speed, 'vz': 0.0},
+        {'mass': 1.0, 'x': gap / 2, 'y': 0.0, 'z': 0.0, 'vx': 0.0, 'vy': speed, 'vz': 0.0},
+        {'mass': 0.5, 'x': 3.0, 'y': 0.0, 'z': 0.0, 'vx': 0.0, 'vy': 0.4, 'vz': 0.0},
+    ]
+
+
+def test_ctrl_c_leaves_a_request_still_running_after_the_grace() -> None:
+    port = free_port()
+    server = started_server(port)
+    request = {'system': tight_binary(), 'secret': bytes(32).hex(), 'nonce': NONCE.hex()}
+    connection = http.client.HTTPConnection('127.0.0.1', port)
+    try:
+        # sent without waiting for the answer
+        connection.request(
+            'POST',
+            '/api/keyed/derive',
+            json.dumps(request),
+            {'content-type': 'application/json'},
+        )
+        time.sleep(1.0)
+        signalled = time.monotonic()
+        server.send_signal(signal.SIGINT)
+        log, _ = server.communicate(timeout=30.0)
+        stopped = time.monotonic() - signalled
+    finally:
+        server.kill()
+        connection.close()
+    assert server.returncode == 1
+    assert SHUTDOWN_GRACE <= stopped < SHUTDOWN_GRACE + 1.0
+    assert f'stopped with a request still running after {SHUTDOWN_GRACE:g} s' in log

@@ -221,10 +221,13 @@ def test_core_modules_never_import_the_api() -> None:
     package = Path(__file__).parent.parent / 'src' / 'threebody'
     importers = []
     for module in package.glob('*.py'):
-        if module.name in ('api.py', 'cli.py'):
+        if module.name in ('api.py', 'api_models.py', 'cli.py'):
             continue
         for node in ast.walk(ast.parse(module.read_text())):
-            if isinstance(node, ast.ImportFrom) and node.module == 'threebody.api':
+            if isinstance(node, ast.ImportFrom) and node.module in (
+                'threebody.api',
+                'threebody.api_models',
+            ):
                 importers.append(module.name)
     assert importers == []
 
