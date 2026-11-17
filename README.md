@@ -1,18 +1,23 @@
 # Three-Body Chaos Encryption
 
-This is a rebuild of a project I worked on between September 2025 and March 2026,
-after I lost access to the original repository. Commit dates follow a reconstructed
-timeline of that work.
-
 A computational physics and cryptography experiment. It simulates the gravitational three-body
 problem with [REBOUND](https://rebound.readthedocs.io/), turns the chaotic trajectories into a
 deterministic byte stream, uses that stream as the keystream for an experimental XOR cipher, and
 evaluates its statistics, reproducibility and weaknesses. It is a study of the idea, not a cipher
 to rely on, and the evaluation found no measurable benefit from the dynamics.
 
+There are three ways to key it. A secret seed can derive the whole system. A shared secret key can
+offset a public system, one anyone can see, into a secret orbit close to it. Or each side can hold
+an X25519 keypair, which agrees that secret key for every message, since the orbits themselves
+can't provide public-key encryption. A local web app draws the public and keyed orbits in 3D and
+encrypts and decrypts with either of the last two. The `threebody` command line tool encrypts
+files with a seed and runs the app's API.
+
 ![The Pythagorean three-body problem: masses 3, 4 and 5 released from rest, until one body escapes](images/pythagorean.png)
 
 ## How it works
+
+### From a seed
 
 1. A 32 byte secret seed and a 16 byte public nonce go through SHAKE-256, which draws three
    masses, and positions and velocities in x, y and z. Candidates are drawn again until one is
@@ -40,6 +45,25 @@ to rely on, and the evaluation found no measurable benefit from the dynamics.
 
 ![The first 64 samples of that orbit's keystream from each extractor, one row per sample](images/keystream_bits.png)
 
+### From a public system and a secret key
+
+The public system is three bodies anyone can see. The app says whether one passes the checks a
+seed's candidate goes through, which the keyed orbits near it have to pass too. SHAKE-256 of a 32
+byte secret key, a 16 byte nonce and a counter offsets each of the 18 positions and velocities by
+up to the spread either way, 1e-6 by default and never under 1e-7. The masses stay as they are.
+The result is moved to its center of mass frame and goes through the same checks, with the next
+counter after a rejection, and the accepted orbit gives the keystream as in steps 2 to 5. The
+ciphertext starts with a format tag, the nonce, the spread and the public system's 21 values, then
+the XORed bytes, so only the key is secret.
+
+### With public keys
+
+Each side has an X25519 keypair. For every message the server makes a one-time keypair and a
+nonce, and SHAKE-256 of the X25519 shared secret and both public keys gives the secret key for the
+keyed derivation above. The ciphertext puts the one-time public key in front of the keyed header,
+so the recipient's private key gives the same shared secret, the same secret key and the same
+keyed orbit. The orbits play no part in agreeing the key; the evaluation found they can't.
+
 ## Install
 
 Requires [uv](https://docs.astral.sh/uv/).
@@ -47,89 +71,15 @@ Requires [uv](https://docs.astral.sh/uv/).
     uv sync
 
 This also installs the dev dependencies, which include JupyterLab and ipywidgets for the
-notebooks.
-
-## Usage
-
-The `threebody` command makes a seed, and encrypts and decrypts files with it.
-
-    uv run threebody keygen seed.hex
-    uv run threebody encrypt --seed-file seed.hex message.txt message.enc
-    uv run threebody decrypt --seed-file seed.hex message.enc message.out
-
-`keygen` writes a random 32 byte seed as hex to a new file that only you can read, and refuses to
-overwrite a file that already exists. `encrypt` makes a fresh 16 byte nonce for every message and
-writes it in the clear at the front of the output. `decrypt` reads the nonce back from there and
-writes the decrypted bytes as they are, without checking them, so a wrong seed gives garbage
-rather than an error. Encrypting and decrypting each derive the orbit first, which takes from about
-0.01 s to 1 s depending on the nonce.
-
-Both commands take `--params` with a JSON file of public params, and use the built-in defaults
-when it is left out. Decrypting needs the same params that encrypted. The defaults, as a params
-file:
-
-    {
-        "keystream": {
-            "warmup": 10.0,
-            "duration": 50.0,
-            "sample_interval": 0.1,
-            "fraction_bits": 40,
-            "extractor": "hashed",
-            "low_bits": 8
-        },
-        "seeding": {
-            "mass_range": [0.5, 1.5],
-            "position_range": [-1.0, 1.0],
-            "velocity_range": [-0.5, 0.5],
-            "escape_distance": 5.0,
-            "max_energy_drift": 0.001,
-            "max_attempts": 256
-        }
-    }
-
-## Local API
-
-`threebody serve` runs a JSON API for the web frontend. It listens on 127.0.0.1 only, on port
-8000 unless `--port` says otherwise, and has no option to listen anywhere else.
-
-    uv run threebody serve
-    uv run threebody serve --port 8001
-
-FastAPI's docs page at http://127.0.0.1:8000/docs lists every endpoint with its request and
-response shapes, and can send requests from the browser. The page loads Swagger UI from a CDN, so
-it needs a network connection; http://127.0.0.1:8000/openapi.json has the same description
-offline.
-
-- `GET /api/health` answers `{"status": "ok"}`.
-- `GET /api/demo-keys` lists the demo seeds by name and the demo nonces with their hex.
-- `POST /api/derive` takes a key and returns the accepted bodies, each body's positions at every
-  sample of the keystream window, the keystream as hex with the extractor and bytes per sample,
-  the reason each earlier candidate was rejected, and the time the derivation took.
-- `POST /api/run` takes a preset by name, or three bodies, and a nudge to body 1's vx, and returns
-  both runs over 70 time units with the separation between them.
-- `POST /api/encrypt` takes a key and a message as text, and returns the ciphertext as hex.
-- `POST /api/decrypt` takes a seed and the ciphertext as hex, since the nonce is at the front of
-  the ciphertext. The plaintext comes back as text when it is valid UTF-8, and otherwise as hex
-  with `"hex": true`, which is what a wrong seed gives.
-
-A key is either a demo key by name, `{"demo_seed": "demo seed 2", "demo_nonce": "demo nonce 2"}`,
-or a seed and nonce as hex, `{"seed": "<64 hex digits>", "nonce": "<32 hex digits>"}`, and only
-ever travels in a POST body. No seed appears in a URL, a log line, an error or a response. Errors
-are `{"detail": "..."}`, with 400 for a request that is malformed and 422 for one the physics
-can't serve, such as bodies whose integration stalls.
-
-    curl -s http://127.0.0.1:8000/api/derive -H 'content-type: application/json' \
-        -d '{"key": {"demo_seed": "demo seed 2", "demo_nonce": "demo nonce 2"}}'
-
-## Web app
-
-The app in `web/` draws the public and keyed orbits in 3D, and encrypts and decrypts with keys
-held in the page. It needs Node.js 20.19 or later, or 22.12 or later on Node 22. Install its
+notebooks. The web app also needs Node.js 20.19 or later, or 22.12 or later on Node 22. Install its
 packages once:
 
     npm --prefix web install
 
-Then, from the project root, start the API in one terminal:
+## Web app
+
+The app in `web/` draws the public and keyed orbits in 3D, and encrypts and decrypts with keys
+held in the page. From the project root, start the API in one terminal:
 
     uv run threebody serve
 
@@ -178,6 +128,77 @@ digits, and reach the API only in request bodies. Keypairs come from the browser
 X25519, and a browser without it says so under Keys, where it can still encrypt to a recipient's
 public key.
 
+## Command line
+
+The `threebody` command makes a seed, and encrypts and decrypts files with it, in the seed format.
+
+    uv run threebody keygen seed.hex
+    uv run threebody encrypt --seed-file seed.hex message.txt message.enc
+    uv run threebody decrypt --seed-file seed.hex message.enc message.out
+
+`keygen` writes a random 32 byte seed as hex to a new file that only you can read, and refuses to
+overwrite a file that already exists. `encrypt` makes a fresh 16 byte nonce for every message and
+writes it in the clear at the front of the output. `decrypt` reads the nonce back from there and
+writes the decrypted bytes as they are, without checking them, so a wrong seed gives garbage
+rather than an error. Encrypting and decrypting each derive the orbit first, which takes from about
+0.01 s to 1 s depending on the nonce.
+
+Both commands take `--params` with a JSON file of public params, and use the built-in defaults
+when it is left out. Decrypting needs the same params that encrypted. The defaults, as a params
+file:
+
+    {
+        "keystream": {
+            "warmup": 10.0,
+            "duration": 50.0,
+            "sample_interval": 0.1,
+            "fraction_bits": 40,
+            "extractor": "hashed",
+            "low_bits": 8
+        },
+        "seeding": {
+            "mass_range": [0.5, 1.5],
+            "position_range": [-1.0, 1.0],
+            "velocity_range": [-0.5, 0.5],
+            "escape_distance": 5.0,
+            "max_energy_drift": 0.001,
+            "max_attempts": 256
+        }
+    }
+
+## Local API
+
+`threebody serve` runs the JSON API the web app talks to. It listens on 127.0.0.1 only, on port
+8000 unless `--port` says otherwise, and has no option to listen anywhere else. Ctrl+C stops it,
+waiting at most 2 s for a request still running before abandoning it.
+
+    uv run threebody serve
+    uv run threebody serve --port 8001
+
+FastAPI's docs page at http://127.0.0.1:8000/docs lists every endpoint with its request and
+response shapes, and can send requests from the browser. The page loads Swagger UI from a CDN, so
+it needs a network connection; http://127.0.0.1:8000/openapi.json has the same description
+offline.
+
+- `/api/derive`, `/api/encrypt` and `/api/decrypt` work in the seed format. A key is a seed and
+  nonce as hex, or a demo seed and nonce by name from `/api/demo-keys`; decrypting takes only the
+  seed, since the nonce is at the front of the ciphertext.
+- `/api/systems`, `/api/systems/random` and `/api/validate` give starting systems and say whether
+  a system can carry a keyed orbit.
+- `/api/keyed/derive`, `/api/keyed/encrypt` and `/api/keyed/decrypt` work with a public system and
+  a secret key, and `/api/public-key/encrypt` and `/api/public-key/decrypt` with public keys.
+  `/api/keyed/derive` and both public key endpoints also send back the public and keyed orbits
+  from the same runs the keystream came from, which is all the app draws.
+- `/api/run` runs a preset or three bodies next to a nudged copy, for comparison.
+
+Seeds, nonces, secret keys and private keys travel only in POST bodies, and no seed, secret key
+or private key appears in a URL, a log line, an error or a response. Errors are
+`{"detail": "..."}`, with 400 for a request that is malformed and 422 for one the physics can't
+serve, such as bodies whose integration stalls.
+
+    curl -s http://127.0.0.1:8000/api/derive -H 'content-type: application/json' \
+        -d '{"key": {"demo_seed": "demo seed 2", "demo_nonce": "demo nonce 2"}}'
+
 ## Notebooks
 
 The notebooks in `notebooks/` call into the `threebody` package. Start JupyterLab from the project
@@ -215,17 +236,20 @@ committing:
 ## Tests
 
     uv run pytest
+    npm --prefix web test
 
-The tests include a smoke test that runs every notebook, skipping cells tagged `skip-execution`,
-which start the viewer's web server.
+The Python tests take about a minute and include a smoke test that runs every notebook, skipping
+cells tagged `skip-execution`, which start the viewer's web server. `npm --prefix web run
+typecheck` checks the app's types.
 
 ## Findings
 
 [EVALUATION.md](EVALUATION.md) has the full evaluation: statistical tests on both extractors, how
 much the output changes for nearby seeds and tiny perturbations, how chaotic the accepted orbits
 are, reproducibility across runs and tolerances, finite precision, throughput against SHAKE-256
-and ChaCha20, and an attack on a reused keystream. Every number in it comes from a file in
-`results/`, written by a script in `scripts/`. It found no measurable benefit from the dynamics.
+and ChaCha20, an attack on a reused keystream, keyed derivation, and why the orbits can't give
+public-key encryption. Every number in it comes from a file in `results/`, written by a script in
+`scripts/`. It found no measurable benefit from the dynamics.
 
 Sensitivity to the initial conditions is real and fast. A copy of the Pythagorean problem with
 one coordinate moved by 1e-8 parts from the original within the run. But an attacker never gets
@@ -254,6 +278,26 @@ The hashed keystream is about 1,400 times slower than SHAKE-256 once the orbit e
 
 ![Keystream bytes per second against SHAKE-256 and ChaCha20, on a log scale](images/throughput.png)
 
+Keyed derivation was measured on 11 public systems, with 24 candidates each at every spread from
+1e-12 to 1e-1. At the default 1e-6, 34.8% of candidates were rejected, 1.53 per derivation, and
+the keyed orbit started the window a median 3.8e-4 from the public one and parted from it past
+0.1 during the window in 86% of accepted candidates, about where the app's orbit view shows two
+trails. Below 1e-7 some candidates started values within 2^-32 of the public run's, which is where
+the minimum spread comes from. Keyed derivation changes where the initial conditions come from,
+not how the keystream is made from them.
+
+Public keys can't come from the orbits. An orbit has no trapdoor: the dynamics, the integrator
+and the public system are public, and whatever reproduces a run for the two parties reproduces it
+for anyone. The most natural construction was measured anyway, a key exchange from the flow, in
+which each side runs a public system for a secret time, publishes the state, and runs the other
+side's state for its own time. Over 280 exchanges on the app's starting systems the two sides
+never ended on the same state. Their 40-bit quantized states matched in 100 of 112 exchanges with
+a total time of 5 or less and in none at 60, and their first keystream blocks matched in 44 of
+280. An eavesdropper who knew the public system and one published state found that side's secret
+time exactly, by bisecting fresh runs, in all 70 searches, a median 0.069 s each, and the key
+computed from it matched that side's bit for bit every time. So the app's public keys come from
+X25519, and their security is X25519's, not the orbits'.
+
 The images here are saved to `images/` from fixed inputs by
 
     uv run python scripts/readme_images.py
@@ -265,20 +309,35 @@ This is an experiment, not a secure cipher. Don't use it to protect anything.
 - There is no integrity protection. Decryption XORs the keystream back off and nothing checks
   the result, so flipping a bit of the ciphertext flips the same bit of the plaintext, and a
   wrong seed or nonce gives garbage instead of an error.
-- Decrypting with different params also gives garbage without an error. The ciphertext holds only
-  the nonce and the XORed bytes, so other params derive a different orbit and nothing notices.
+- The keyed and public-key headers aren't authenticated either. Nothing checks the nonce, spread,
+  public system or one-time public key unless a change puts a value out of range. Most changes
+  give garbage without an error, and some are absorbed by rounding: on a test ciphertext for the
+  system demo seed 2 and demo nonce 2 derive, flipping the lowest bit of one of the 22 numbers in
+  the header still gave back the message for 12 of them, the spread among them.
+- Decrypting with different params also gives garbage without an error. No format carries the
+  params, so other params derive a different orbit and nothing notices.
 - Reusing a nonce leaks the XOR of the two plaintexts. The same seed and nonce give the same
   keystream, so XORing the two ciphertexts cancels it out. The CLI makes a fresh 16 byte nonce
-  for every message.
+  for every message, and the app never encrypts two messages with one nonce, but the API's seed
+  and keyed encrypt endpoints use a nonce they are given.
 - Output isn't guaranteed to match across machines or library versions. The keystream depends on
   every floating point step of the integration. Repeated runs match on the one machine the tests
   pin (macOS arm64, Python 3.14.10, NumPy 2.5.4, REBOUND 5.2.2), but nothing has been checked
   anywhere else, and a mismatch would leave old ciphertexts undecryptable.
+- Decryption on a different machine is untested. Every ciphertext here was made and opened on
+  that one machine. The recipient derives the orbit again, so a sender and recipient whose
+  integrations differ in a single step would get different keystreams, and the recipient would
+  get garbage without an error.
 - The raw extractor's bits are numerical error. At the default 40 fraction bits they are worth
   2^-33 down to 2^-40, and the nudge sweep in `chaos.ipynb` found that below about 1e-10 the state
   stops following the dynamics after close passes. So those bits come from numerical error in the
   integration, not from chaos. The hashed extractor, the default, hashes whole samples, so its
   output depends on them too.
+- The minimum spread of 1e-7 is measured, not proven. Below it, some keyed candidates started
+  values within 2^-32 of the public run's, inside the 8 low bits the raw extractor keeps at 40
+  fraction bits, so part of a keyed keystream could follow from the public system alone. From 1e-7
+  up none of the 264 candidates measured at each spread did, on 11 systems. At 1e-7 the offsets
+  also span about 213 bits by phase space volume, far too many to search.
 - Deriving the orbit is slow, and how slow depends on the seed and nonce. Candidates are drawn
   until one stays bound with no body escaping through the window, and whose integration neither
   stalls nor drifts in energy past 1e-3, and checking a bound candidate integrates the whole 60
@@ -293,5 +352,13 @@ This is an experiment, not a secure cipher. Don't use it to protect anything.
   the run stops with an error. It reads only step sizes, never the clock, so decryption repeats it
   exactly. Its gap is a run whose steps stay just above 1e-14, which would crawl instead of
   stopping. The 3D survey found none: no candidate wanted a step under 1e-11.
+- A crafted ciphertext can cost around 13 minutes of computation before decryption fails. Keyed
+  derivation stops any run at 1,000,000 IAS15 steps, about 3 s here, but a header can carry a
+  public system that finishes just under that, with a body on its way out, so that each of the 256
+  candidates integrates nearly as long before it is rejected. A header with two bodies 0.0065
+  apart and the third leaving took 12.7 minutes to fail here, for every candidate an escape.
 - Messages are capped. The checks only cover the sampling window, so the keystream stops there:
   16032 bytes with the hashed extractor and 10521 with the raw one. Longer messages are refused.
+- Keys exist only in the open page. The app stores nothing, so reloading or closing it loses the
+  secret key and the keypair, and the only way to keep one is to copy it out. The secret key and
+  the private key do reach the local API in request bodies, since the server derives the orbits.
