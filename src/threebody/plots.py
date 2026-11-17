@@ -5,6 +5,7 @@ from matplotlib import colormaps, rc_context
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
+from mpl_toolkits.mplot3d import proj3d
 from mpl_toolkits.mplot3d.axes3d import Axes3D
 from numpy.typing import NDArray
 
@@ -17,9 +18,11 @@ from threebody.simulation import Trajectory, relative_energy_error, run
 # first three slots of a categorical palette checked for colorblind separation
 SERIES_COLORS = ('#2a78d6', '#eb6834', '#1baf7a')
 # steps of one blue ramp checked as ordinal on white, darkest for the largest nudge
-NUDGE_COLORS = ('#104281', '#256abf', '#5598e7', '#86b6ef')
+NUDGE_COLORS = ('#0d366b', '#1c5cab', '#3987e5', '#86b6ef')
 GRID_COLOR = '#e6e6e3'
 REFERENCE_COLOR = '#6b6b66'
+# below every healthy stream's p-value; streams under it have failed outright and are drawn on it
+P_VALUE_FLOOR = 1e-4
 
 
 def figure_png(figure: Figure) -> bytes:
@@ -107,7 +110,6 @@ def draw_trajectory_3d(axes: Axes3D, trajectory: Trajectory) -> None:
         x, y, z = trajectory.positions[:, body].T
         axes.plot(x, y, z, color=color, linewidth=1.0, label=f'body {body + 1}')
         axes.plot(x[:1], y[:1], z[:1], 'o', color=color, markersize=6)
-        axes.text(x[0], y[0], z[0], f'  {body + 1}')
     for axis in (axes.xaxis, axes.yaxis, axes.zaxis):
         axis.set_pane_color('white')
         axis.set_major_locator(MaxNLocator(4))
@@ -115,6 +117,26 @@ def draw_trajectory_3d(axes: Axes3D, trajectory: Trajectory) -> None:
     axes.set_xlabel('x')
     axes.set_ylabel('y')
     axes.set_zlabel('z')
+    label_starts_3d(axes, trajectory.positions[0])
+
+
+def label_starts_3d(axes: Axes3D, starts: NDArray[np.float64]) -> None:
+    # after the limits are set, since the projection depends on them; each label goes on the
+    # screen side away from the nearest other start, so starts that land close together keep
+    # their labels apart
+    projected = np.column_stack(proj3d.proj_transform(*starts.T, axes.get_proj())[:2])
+    for body, point in enumerate(projected):
+        others = np.delete(projected, body, axis=0)
+        nearest = others[np.argmin(np.linalg.norm(others - point, axis=1))]
+        away = (point - nearest) / np.linalg.norm(point - nearest)
+        axes.annotate(
+            str(body + 1),
+            point,
+            xytext=9.0 * away,
+            textcoords='offset points',
+            horizontalalignment='center',
+            verticalalignment='center',
+        )
 
 
 def plot_derived_orbits(orbits: dict[str, tuple[bytes, bytes]], params: PublicParams) -> Figure:
@@ -273,10 +295,25 @@ def plot_p_value_against_drift(
     figure = Figure(layout='constrained')
     axes = styled_axes(figure)
     for (label, run_drifts), color in zip(drifts.items(), SERIES_COLORS, strict=False):
-        axes.scatter(run_drifts, p_values[label], s=16, color=color, label=label)
+        run_p_values = np.asarray(p_values[label])
+        under = run_p_values < P_VALUE_FLOOR
+        axes.scatter(
+            np.asarray(run_drifts)[~under], run_p_values[~under], s=16, color=color, label=label
+        )
+        if under.any():
+            axes.scatter(
+                np.asarray(run_drifts)[under],
+                np.full(under.sum(), P_VALUE_FLOOR),
+                s=28,
+                color=color,
+                marker='v',
+                label=f'{label}, p under {P_VALUE_FLOOR:.0e}',
+            )
     axes.axvline(broken_drift, color=REFERENCE_COLOR, linewidth=1.0)
     axes.set_xscale('log')
     axes.set_yscale('log')
+    # some room under the floor, so the markers on it show whole
+    axes.set_ylim(bottom=P_VALUE_FLOOR / 2)
     axes.set_xlabel('largest relative energy error')
     axes.set_ylabel('p-value')
     figure.legend(loc='outside right upper', frameon=False)
@@ -358,8 +395,22 @@ def plot_parting_times(times: dict[str, dict[str, list[float]]]) -> Figure:
 def plot_failing_tests(bits: list[int], failing: dict[str, list[int]], tests: int) -> Figure:
     figure = Figure(layout='constrained')
     axes = styled_axes(figure)
-    for (label, counts), color in zip(failing.items(), SERIES_COLORS, strict=False):
-        axes.plot(bits, counts, color=color, linewidth=2.0, marker='o', markersize=5, label=label)
+    # the lines run together where the runs agree, so each later one is dashed with smaller
+    # markers and the earlier ones show around it
+    styles = (('-', 'o', 9.0), ('--', 's', 6.0), (':', 'D', 4.0))
+    for (label, counts), color, (line_style, marker, size) in zip(
+        failing.items(), SERIES_COLORS, styles, strict=False
+    ):
+        axes.plot(
+            bits,
+            counts,
+            color=color,
+            linewidth=2.0,
+            linestyle=line_style,
+            marker=marker,
+            markersize=size,
+            label=label,
+        )
     axes.set_ylim(-0.5, tests + 0.5)
     axes.yaxis.set_major_locator(MaxNLocator(integer=True))
     axes.set_xticks(bits)

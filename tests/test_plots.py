@@ -1,3 +1,5 @@
+import hashlib
+import itertools
 from dataclasses import replace
 
 import numpy as np
@@ -8,6 +10,7 @@ from threebody.chaos import LyapunovEstimate, perturb
 from threebody.config_files import DEFAULT_PARAMS
 from threebody.keystream import DEFAULT_KEYSTREAM, keystream_from_run, sampling_window
 from threebody.plots import (
+    P_VALUE_FLOOR,
     bit_image,
     figure_png,
     plot_bit_images,
@@ -154,6 +157,21 @@ def test_plot_derived_orbits_has_one_legend_entry_per_body() -> None:
     assert [text.get_text() for text in legend.get_texts()] == ['body 1', 'body 2', 'body 3']
 
 
+def test_plot_derived_orbits_keeps_start_labels_apart_where_starts_land_close() -> None:
+    # the cipher notebook's orbit, where bodies 1 and 3 start close together on screen
+    seed = hashlib.sha256(b'cipher notebook demo seed').digest()
+    nonce = hashlib.sha256(b'cipher notebook demo nonce').digest()[:NONCE_SIZE]
+    figure = plot_derived_orbits({'only': (seed, nonce)}, DEFAULT_PARAMS)
+    # drawn once, so the layout and the label positions are settled
+    figure_png(figure)
+    (axes,) = figure.axes
+    assert [text.get_text() for text in axes.texts] == ['1', '2', '3']
+    # at least half a line apart
+    boxes = [text.get_window_extent() for text in axes.texts]
+    padded = [box.padded(box.height / 4) for box in boxes]
+    assert not any(first.overlaps(second) for first, second in itertools.combinations(padded, 2))
+
+
 def test_plot_derived_orbits_renders_with_agg() -> None:
     figure = plot_derived_orbits({'only': (SEED, NONCE)}, SHORT_PARAMS)
     assert figure_png(figure).startswith(b'\x89PNG')
@@ -277,14 +295,17 @@ def test_plot_p_value_against_drift_overlays_the_runs_on_log_scales() -> None:
     p_values = {'2D': [0.4, 0.02, 1e-80], '3D': [0.5, 0.3]}
     figure = plot_p_value_against_drift(drifts, p_values, 1e-2)
     (axes,) = figure.axes
-    for points, label in zip(axes.collections, drifts, strict=True):
-        expected = np.column_stack([drifts[label], p_values[label]])
-        np.testing.assert_array_equal(points.get_offsets(), expected)
+    kept, under, other_run = axes.collections
+    np.testing.assert_array_equal(kept.get_offsets(), [[1e-12, 0.4], [1e-3, 0.02]])
+    np.testing.assert_array_equal(other_run.get_offsets(), [[1e-14, 0.5], [1e-11, 0.3]])
+    # a p-value far under the healthy spread sits on the floor, so it can't squash the rest
+    np.testing.assert_array_equal(under.get_offsets(), [[2e5, P_VALUE_FLOOR]])
+    assert axes.get_ylim()[0] < P_VALUE_FLOOR
     (threshold,) = axes.get_lines()
     np.testing.assert_array_equal(threshold.get_xdata(), [1e-2, 1e-2])
     assert (axes.get_xscale(), axes.get_yscale()) == ('log', 'log')
     (legend,) = figure.legends
-    assert [text.get_text() for text in legend.get_texts()] == ['2D', '3D']
+    assert [text.get_text() for text in legend.get_texts()] == ['2D', '2D, p under 1e-04', '3D']
     assert figure_png(figure).startswith(b'\x89PNG')
 
 
@@ -333,8 +354,12 @@ def test_plot_failing_tests_draws_one_line_per_group() -> None:
     failing = {'all configs': [21, 16, 7], 'healthy configs': [15, 1, 0]}
     figure = plot_failing_tests(bits, failing, 21)
     (axes,) = figure.axes
-    for line, counts in zip(axes.get_lines(), failing.values(), strict=True):
+    lines = axes.get_lines()
+    for line, counts in zip(lines, failing.values(), strict=True):
         np.testing.assert_array_equal(line.get_xydata(), np.column_stack([bits, counts]))
+    # where the counts agree the later line is smaller and dashed, so the earlier one shows
+    assert lines[0].get_markersize() > lines[1].get_markersize()
+    assert (lines[0].get_linestyle(), lines[1].get_linestyle()) == ('-', '--')
     (legend,) = figure.legends
     assert [text.get_text() for text in legend.get_texts()] == list(failing)
     assert figure_png(figure).startswith(b'\x89PNG')
