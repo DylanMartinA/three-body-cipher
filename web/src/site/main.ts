@@ -60,6 +60,10 @@ const panel = document.getElementById('panel') as HTMLElement
 const barElement = document.getElementById('bar') as HTMLElement
 const sections = createSections(panel)
 const status = createStatus(panel)
+// the scene takes the wheel for zooming, so the writeup under it gets a way in from the panel
+const writeupLink = link('#encrypting-with-three-bodies', 'Writeup below')
+writeupLink.className = 'writeup-link'
+panel.append(writeupLink)
 const report = (text: string, failed: boolean) => showStatus(status, text, failed)
 const editor = createEditor(sections.system.body, 3, null)
 const verdict = document.createElement('p')
@@ -73,8 +77,9 @@ const preparedNote = note(
 )
 const reuseNote = note(
   "The demo key is public, and every message here shares this orbit's keystream, the reuse " +
-    'weakness described below',
+    'weakness ',
 )
+reuseNote.append(link('#limitations', 'described below'))
 
 // the rest waits for the index, which names the systems, spreads and keys
 let index: SiteIndex
@@ -100,6 +105,13 @@ let fresh = true
 // for it
 let latest = 0
 let loading = false
+
+function link(href: string, text: string): HTMLAnchorElement {
+  const element = document.createElement('a')
+  element.href = href
+  element.textContent = text
+  return element
+}
 
 function demoOrbit(): Wanted {
   return { key: 'demo', orbit: system.keyed.find((orbit) => orbit.spread === spread)! }

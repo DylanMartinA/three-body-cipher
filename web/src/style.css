@@ -12,11 +12,15 @@
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --text-small: 11px;
   --text-medium: 13px;
+  --text-large: 15px;
   --line-small: 16px;
+  --line-large: 24px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-6: 24px;
+  --space-12: 48px;
   --radius: 6px;
   --panel-width: 340px;
 
@@ -493,4 +497,76 @@ select:disabled {
 
 .panel .status.failed {
   color: var(--color-text);
+}
+
+.panel a {
+  color: var(--color-muted);
+  text-underline-offset: 2px;
+}
+
+.panel a:hover {
+  color: var(--color-text);
+}
+
+.writeup-link {
+  font-size: var(--text-small);
+}
+
+/* the static site's writeup, one column under the app */
+.writeup {
+  max-width: 65ch;
+  margin: 0 auto;
+  padding: var(--space-12) var(--space-4);
+  font-size: var(--text-large);
+  line-height: var(--line-large);
+}
+
+.writeup h1,
+.writeup h2 {
+  margin: var(--space-12) 0 var(--space-4);
+  font-size: var(--text-large);
+  font-weight: 600;
+}
+
+.writeup h1 {
+  margin-top: 0;
+}
+
+.writeup p,
+.writeup ul,
+.writeup ol {
+  margin: 0 0 var(--space-4);
+}
+
+.writeup ul,
+.writeup ol {
+  padding-left: var(--space-6);
+}
+
+.writeup li > ul {
+  margin: 0;
+}
+
+.writeup strong {
+  font-weight: 600;
+}
+
+.writeup code {
+  font-family: var(--font-mono);
+}
+
+.writeup a {
+  color: var(--color-text);
+  text-decoration-color: var(--color-muted);
+  text-underline-offset: 2px;
+}
+
+.writeup h1 a,
+.writeup h2 a {
+  text-decoration: none;
+}
+
+.writeup h1 a:hover,
+.writeup h2 a:hover {
+  text-decoration: underline;
 }
