@@ -8,7 +8,8 @@ export type Bar = {
   separation: HTMLElement
 }
 
-// what src/threebody/keyed.py allows, from its 1e-7 minimum up, as powers of ten
+// what src/threebody/keyed.py allows, from its 1e-7 minimum up, as powers of ten; the static site
+// offers the ones it has orbits for
 export const SPREADS = [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1]
 export const DEFAULT_SPREAD = 1e-6
 
@@ -18,6 +19,7 @@ export function createBar(
   playback: Playback,
   onResetView: () => void,
   onSpread: (spread: number) => void,
+  spreads: number[],
 ): Bar {
   const toggle = document.createElement('button')
   toggle.type = 'button'
@@ -50,7 +52,7 @@ export function createBar(
   time.className = 'time'
 
   const spread = document.createElement('select')
-  for (const value of SPREADS) {
+  for (const value of spreads) {
     const option = document.createElement('option')
     option.value = String(value)
     option.text = value.toExponential(0)

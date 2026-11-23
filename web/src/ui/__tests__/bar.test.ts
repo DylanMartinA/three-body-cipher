@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { type Bar, createBar, showPlayback, showSeparation } from '../bar'
+import { type Bar, SPREADS, createBar, showPlayback, showSeparation } from '../bar'
 import { type Playback, createPlayback, startPlayback } from '../playback'
 
 let playback: Playback
@@ -12,7 +12,7 @@ beforeEach(() => {
   playback = createPlayback()
   onResetView = vi.fn()
   onSpread = vi.fn<(spread: number) => void>()
-  bar = createBar(document.body, playback, onResetView, onSpread)
+  bar = createBar(document.body, playback, onResetView, onSpread, SPREADS)
 })
 
 function loaded() {

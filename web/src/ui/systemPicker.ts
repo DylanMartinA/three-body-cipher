@@ -4,14 +4,14 @@ export type SystemPicker = {
   select: HTMLSelectElement
   // stands for an edited or random system, so picking any listed one again is still a change
   other: HTMLOptionElement
-  random: HTMLButtonElement
 }
 
-export function createSystemPicker(
+// no Random without onRandom, since drawing a system needs the simulation
+export function createSystemPicker<System extends StartingSystem>(
   container: HTMLElement,
-  systems: StartingSystem[],
-  onPick: (system: StartingSystem) => void,
-  onRandom: () => void,
+  systems: System[],
+  onPick: (system: System) => void,
+  onRandom: (() => void) | null,
 ): SystemPicker {
   const select = document.createElement('select')
   select.setAttribute('aria-label', 'Starting system')
@@ -29,16 +29,18 @@ export function createSystemPicker(
     if (select.value !== '') onPick(systems[Number(select.value)])
   })
 
-  const random = document.createElement('button')
-  random.type = 'button'
-  random.textContent = 'Random'
-  random.addEventListener('click', onRandom)
-
   const row = document.createElement('div')
   row.className = 'system-picker'
-  row.append(select, random)
+  row.append(select)
+  if (onRandom !== null) {
+    const random = document.createElement('button')
+    random.type = 'button'
+    random.textContent = 'Random'
+    random.addEventListener('click', onRandom)
+    row.append(random)
+  }
   container.prepend(row)
-  return { select, other, random }
+  return { select, other }
 }
 
 export function showOther(picker: SystemPicker, label: string): void {

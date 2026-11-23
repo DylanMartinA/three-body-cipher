@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import type { BodyValues, KeyedDerivation, KeyedDeriveRequest, SampledPositions } from './api/types'
+import type { BodyValues, KeyedDeriveRequest, KeyedOrbit, SampledPositions } from './api/types'
 import type { Insets } from './scene/framing'
 import {
   type Drawn,
@@ -21,7 +21,7 @@ import { type Playback, advance, setRange, startPlayback } from './ui/playback'
 export type Checked = { system: BodyValues[]; steps: SampledPositions }
 export type Keyed = {
   system: BodyValues[]
-  derivation: KeyedDerivation
+  derivation: KeyedOrbit
   request: KeyedDeriveRequest | null
 }
 

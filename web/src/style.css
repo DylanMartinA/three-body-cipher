@@ -27,6 +27,11 @@
   box-sizing: border-box;
 }
 
+/* hidden wins over the display a class sets */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
@@ -254,6 +259,13 @@ select:disabled {
   border-color: var(--color-muted);
 }
 
+/* the static site only shows the values, since editing needs the simulation */
+.editor input[readonly],
+.editor input[readonly]:hover {
+  border-color: transparent;
+  cursor: default;
+}
+
 .editor input[aria-invalid='true'] {
   border-style: dashed;
   border-color: var(--color-text);
@@ -316,6 +328,7 @@ select:disabled {
 
 .key-modes {
   display: flex;
+  flex: 1;
 }
 
 .key-mode {
