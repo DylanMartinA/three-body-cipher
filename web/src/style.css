@@ -30,8 +30,6 @@
 html,
 body {
   margin: 0;
-  height: 100%;
-  overflow: hidden;
 }
 
 body {
@@ -79,8 +77,14 @@ select:disabled {
   outline-offset: 2px;
 }
 
+/* the first screen; anything after it scrolls into view below */
+.app {
+  position: relative;
+  height: 100svh;
+}
+
 #scene {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -88,7 +92,7 @@ select:disabled {
 }
 
 .bar {
-  position: fixed;
+  position: absolute;
   left: var(--space-4);
   right: calc(var(--panel-width) + 2 * var(--space-4));
   bottom: var(--space-4);
@@ -138,7 +142,7 @@ select:disabled {
 }
 
 .panel {
-  position: fixed;
+  position: absolute;
   top: var(--space-4);
   right: var(--space-4);
   width: var(--panel-width);
