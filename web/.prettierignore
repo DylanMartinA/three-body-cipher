@@ -1,2 +1,4 @@
 dist
 package-lock.json
+# written by scripts/export_static.py
+public/static-data
