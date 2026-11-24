@@ -1,5 +1,18 @@
 /* the static site only: a header over the app, the scene as a block the page scrolls past, and the
    writeup under it */
+@import '@fontsource-variable/source-serif-4';
+
+/* the article's own type scale, apart from the app's three sizes */
+:root {
+  --font-serif: 'Source Serif 4 Variable', Georgia, serif;
+  --article-small: 15px;
+  --article-text: 18px;
+  --article-lead: 20px;
+  --article-heading: 24px;
+  --article-line: 1.65;
+  /* about 65 characters a line: ch is the width of a 0, wider than the average letter */
+  --article-column: 61ch;
+}
 
 .site-header {
   display: flex;
@@ -83,25 +96,78 @@
   }
 }
 
-/* the writeup, one column under the app */
+/* the writeup, one column under the app, with its contents beside it where there is room */
+.reading {
+  padding: var(--space-12) var(--space-4) calc(2 * var(--space-12));
+  /* so the column's ch is the article's */
+  font-family: var(--font-serif);
+  font-size: var(--article-text);
+}
+
+.toc {
+  display: none;
+}
+
 .writeup {
-  max-width: 65ch;
+  max-width: var(--article-column);
   margin: 0 auto;
-  padding: var(--space-12) var(--space-4);
-  font-size: var(--text-large);
-  line-height: var(--line-large);
+  line-height: var(--article-line);
+}
+
+@media (width >= 1200px) {
+  .reading {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, var(--article-column)) 1fr;
+    column-gap: var(--space-12);
+  }
+
+  .toc {
+    position: sticky;
+    top: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    align-self: start;
+    justify-self: end;
+    max-width: 220px;
+    font-family: var(--font-sans);
+    font-size: var(--text-medium);
+    line-height: var(--line-small);
+  }
+
+  .writeup {
+    max-width: none;
+    margin: 0;
+  }
+}
+
+.toc a {
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
+.toc a:hover,
+.toc a[aria-current] {
+  color: var(--color-text);
+}
+
+.writeup > p:first-of-type {
+  font-size: var(--article-lead);
 }
 
 .writeup h2 {
   margin: var(--space-12) 0 var(--space-4);
-  font-size: var(--text-large);
+  scroll-margin-top: var(--space-6);
+  font-family: var(--font-sans);
+  font-size: var(--article-heading);
   font-weight: 600;
+  line-height: 1.3;
 }
 
 .writeup p,
 .writeup ul,
 .writeup ol {
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-6);
 }
 
 .writeup ul,
@@ -109,12 +175,22 @@
   padding-left: var(--space-6);
 }
 
+.writeup li + li {
+  margin-top: var(--space-3);
+}
+
 .writeup li > ul {
-  margin: 0;
+  margin: var(--space-3) 0 0;
 }
 
 .writeup strong {
   font-weight: 600;
+}
+
+/* powers of ten, kept from opening up their lines */
+.writeup sup {
+  font-size: 0.7em;
+  line-height: 0;
 }
 
 .writeup code {
@@ -136,8 +212,25 @@
 }
 
 /* figures from scripts/site_figures.py, drawn at the column's width */
+.writeup figure {
+  margin: var(--space-6) 0;
+}
+
 .writeup img {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.writeup figcaption {
+  margin-top: var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-medium);
+  line-height: var(--line-small);
+  color: var(--color-muted);
+}
+
+/* the references are the last section, so everything after their heading */
+.writeup #references ~ * {
+  font-size: var(--article-small);
 }

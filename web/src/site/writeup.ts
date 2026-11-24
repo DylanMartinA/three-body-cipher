@@ -1,4 +1,4 @@
-import { Marked } from 'marked'
+import { Marked, type Tokens } from 'marked'
 
 // content/writeup.md as the article under the static site's app, rendered when the site is built
 const writeup = new Marked({
@@ -7,6 +7,14 @@ const writeup = new Marked({
     heading({ tokens, depth, text }) {
       const id = slug(text)
       return `<h${depth} id="${id}"><a href="#${id}">${this.parser.parseInline(tokens)}</a></h${depth}>\n`
+    },
+    // a paragraph that is only an image is a figure, captioned by the image's title
+    paragraph({ tokens }) {
+      const [image] = tokens
+      if (tokens.length !== 1 || image.type !== 'image') return false
+      const { href, text, title } = image as Tokens.Image
+      const caption = title === null ? '' : `<figcaption>${escaped(title)}</figcaption>`
+      return `<figure><img src="${href}" alt="${escaped(text)}">${caption}</figure>\n`
     },
     // notes to whoever edits the markdown stay out of the page
     html({ text }) {
@@ -34,8 +42,18 @@ export function renderHeader(): string {
   )
 }
 
+// the article, with a contents list of its sections beside it
 export function renderWriteup(markdown: string): string {
-  return `<article class="writeup">\n${writeup.parse(markdown, { async: false })}</article>`
+  const sections = writeup
+    .lexer(markdown)
+    .filter((token): token is Tokens.Heading => token.type === 'heading' && token.depth === 2)
+    .map(
+      ({ text }) => `<a href="#${slug(text)}">${writeup.parseInline(text, { async: false })}</a>`,
+    )
+  return (
+    `<div class="reading">\n<nav class="toc" aria-label="Contents">${sections.join('')}</nav>\n` +
+    `<article class="writeup">\n${writeup.parse(markdown, { async: false })}</article>\n</div>`
+  )
 }
 
 export function slug(text: string): string {
@@ -43,4 +61,8 @@ export function slug(text: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
+}
+
+function escaped(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;')
 }

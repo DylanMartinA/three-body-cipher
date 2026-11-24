@@ -43,6 +43,7 @@ import {
   loadPublic,
 } from './data'
 import { scrollPastScene } from './gestures'
+import { followSections } from './toc'
 import { type DecryptKey, type SiteKeys, createSiteKeys, note, showNonce } from './keys'
 
 const ONLY_HERE = 'Only ciphertexts made on this page can be decrypted here'
@@ -352,6 +353,7 @@ async function start(): Promise<void> {
   bar = createBar(barElement, playback, () => resetCamera(stage.view), spreadChanged, index.spreads)
   stage = createStage(canvas, panel, barElement, playback, bar)
   scrollPastScene(canvas.parentElement!, canvas, stage.view.controls)
+  followSections(document.querySelector('.toc')!)
   keyModes = createKeyModes(
     sections.keys.body,
     { secret: 'Shared key', public: 'Public keys' },

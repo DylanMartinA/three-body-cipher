@@ -25,7 +25,7 @@ Two bodies orbiting each other follow simple, repeating paths that can be writte
 
 Two classic configurations show both extremes.
 
-- **The figure eight.** Three equal masses chase each other around a single figure-eight path, a solution found numerically by Moore in 1993 and proved to exist by Chenciner and Montgomery in 2000. It's stable. Nudge one body by 1e-8 and the two runs drift apart only slowly, roughly in proportion to time.
+- **The figure eight.** Three equal masses chase each other around a single figure-eight path, a solution found numerically by Moore in 1993 and proved to exist by Chenciner and Montgomery in 2000. It's stable. Nudge one body by 10<sup>−8</sup> and the two runs drift apart only slowly, roughly in proportion to time.
 - **The Pythagorean problem.** Masses of 3, 4 and 5 start at rest at the corners of a 3-4-5 triangle, a setup Burrau studied in 1913. After a tangle of close encounters, the lightest body is flung out around t = 60, and the other two leave together as a tight binary.
 
 The simulations use REBOUND, an open-source N-body code, with its IAS15 integrator. IAS15 adapts its step size, taking tiny steps through close encounters and larger ones elsewhere, which is what keeps chaotic runs accurate. Units are chosen so the gravitational constant is 1.
@@ -34,18 +34,18 @@ The simulations use REBOUND, an open-source N-body code, with its IAS15 integrat
 
 The basic experiment is to run a system twice, once as given and once with one body nudged by a tiny amount, and measure how far apart the two runs get.
 
-- **The figure eight** grows from a separation of 1e-8 to about 5e-6 by t = 100, with no exponential stretch.
+- **The figure eight** grows from a separation of 10<sup>−8</sup> to about 5&nbsp;×&nbsp;10<sup>−6</sup> by t = 100, with no exponential stretch.
 - **The Pythagorean problem** spikes at each close encounter, then climbs exponentially from about t = 30 until the escape, after which it levels off.
 
-![The separation between each preset and its nudged twin from t = 0 to 100, on a log scale. The figure eight's rises slowly from 1e-8 to a few times 1e-6. The Pythagorean problem's spikes at each close encounter, climbs steadily from about t = 30 to around 1 by t = 60, then levels off between about 1 and 10.](/figures/separation.png)
+![The separation between each preset and its nudged twin from t = 0 to 100, on a log scale. The figure eight's rises slowly from 1e-8 to a few times 1e-6. The Pythagorean problem's spikes at each close encounter, climbs steadily from about t = 30 to around 1 by t = 60, then levels off between about 1 and 10.](/figures/separation.png 'How far each nudged twin gets from its original run.')
 
 A finite-time Lyapunov estimate puts a number on this: the average rate at which nearby runs separate. For the figure eight it decays toward zero (about 0.06 by t = 100). For the Pythagorean problem it stays clearly positive (about 0.3 around the escape, 0.22 by t = 100).
 
-![Finite-time Lyapunov estimates from t = 0 to 100. The figure eight's peaks near 1.4 early on and falls steadily to about 0.06. The Pythagorean problem's spikes at its close encounters, rises from about t = 30 to around 0.3 by the escape, then eases to about 0.22.](/figures/lyapunov.png)
+![Finite-time Lyapunov estimates from t = 0 to 100. The figure eight's peaks near 1.4 early on and falls steadily to about 0.06. The Pythagorean problem's spikes at its close encounters, rises from about t = 30 to around 0.3 by the escape, then eases to about 0.22.](/figures/lyapunov.png 'Finite-time Lyapunov estimates for the two presets.')
 
-Shrinking the nudge revealed something more interesting. Nudges of 1e-4 and 1e-7 track each other three orders of magnitude apart, as they should. But after the deep close pass near t = 16, a 1e-13 nudge becomes indistinguishable from a 1e-10 one. Below roughly 1e-10, the difference between two runs is set by the integrator's own rounding, not by the nudge.
+Shrinking the nudge revealed something more interesting. Nudges of 10<sup>−4</sup> and 10<sup>−7</sup> track each other three orders of magnitude apart, as they should. But after the deep close pass near t = 16, a 10<sup>−13</sup> nudge becomes indistinguishable from a 10<sup>−10</sup> one. Below roughly 10<sup>−10</sup>, the difference between two runs is set by the integrator's own rounding, not by the nudge.
 
-![The separation from the unnudged Pythagorean run for nudges of 1e-4, 1e-7, 1e-10 and 1e-13, on a log scale. The 1e-4 and 1e-7 curves keep the same shape three orders of magnitude apart. The 1e-13 curve jumps up at the close pass near t = 16 and from about t = 20 lies on top of the 1e-10 curve.](/figures/nudge-sweep.png)
+![The separation from the unnudged Pythagorean run for nudges of 1e-4, 1e-7, 1e-10 and 1e-13, on a log scale. The 1e-4 and 1e-7 curves keep the same shape three orders of magnitude apart. The 1e-13 curve jumps up at the close pass near t = 16 and from about t = 20 lies on top of the 1e-10 curve.](/figures/nudge-sweep.png 'The Pythagorean problem at four nudge sizes.')
 
 That matters later. The lowest digits of a simulated state record arithmetic, not physics.
 
@@ -72,12 +72,12 @@ The first version of the cipher used a 32-byte random seed as the key. SHAKE-256
 The app works differently, and closer to the idea I started with: you design the system.
 
 - **The public system** is your three bodies. Anyone can see it.
-- **The secret key** chooses a small offset to every position and velocity, within a public spread (1e-6 by default). That offset system, the keyed orbit, is what produces the keystream.
+- **The secret key** chooses a small offset to every position and velocity, within a public spread (10<sup>−6</sup> by default). That offset system, the keyed orbit, is what produces the keystream.
 - **Every message gets a fresh nonce,** so every message gets its own keyed orbit.
 
 Without the secret you can see the public orbit, but not the keyed one. At the default spread the two start out indistinguishable, and for most systems the bright one visibly pulls away during playback.
 
-The spread can't go below 1e-7. Smaller than that, some keyed orbits start the window with values so close to the public run's that the raw extractor's low bits start to follow the public run. From 1e-7 up, no measured orbit started that close.
+The spread can't go below 10<sup>−7</sup>. Smaller than that, some keyed orbits start the window with values so close to the public run's that the raw extractor's low bits start to follow the public run. From 10<sup>−7</sup> up, no measured orbit started that close.
 
 ## Can orbits do public-key encryption?
 
@@ -90,7 +90,7 @@ The natural attempt borrows the shape of Diffie-Hellman. Everyone starts from a 
 - **Do Alice and Bob agree?** Only briefly. Their final states were never bit-identical (0 of 280 exchanges). For short exchanges, with a + b up to 5, the differences were rounding-sized and their quantized states still matched in 100 of 112 cases. By a + b = 60, nothing matched, because chaos had amplified the differences.
 - **Can an eavesdropper recover the secret?** Every time. Running the public system forward and searching for Alice's published state recovered her secret time exactly in all 70 searches, with a median search of 0.069 seconds.
 
-![Top: the gap between Alice's and Bob's final states for each of the 280 exchanges, against a + b, on a log scale. The median grows from about 2e-16 at a + b = 0.5 to about 7e-8 at 60, and the largest gaps reach 1 to 10. Bottom: how many of the 28 exchanges at each total ended on matching 40-bit quantized states, falling from 28 at a + b = 0.5 to 0 at 60.](/figures/flow-exchange.png)
+![Top: the gap between Alice's and Bob's final states for each of the 280 exchanges, against a + b, on a log scale. The median grows from about 2e-16 at a + b = 0.5 to about 7e-8 at 60, and the largest gaps reach 1 to 10. Bottom: how many of the 28 exchanges at each total ended on matching 40-bit quantized states, falling from 28 at a + b = 0.5 to 0 at 60.](/figures/flow-exchange.png "Alice's and Bob's agreement in the flow exchange, by total time.")
 
 So the scheme either fails to agree, or agrees only where the chaos hasn't done anything yet, and an eavesdropper breaks it in both cases. A similar public-key scheme built on Chebyshev polynomials, another chaotic system, was proposed by Kocarev and Tasev in 2003 and broken by Bergamo and colleagues in 2005.
 
@@ -100,14 +100,14 @@ What the app does instead is the approach real systems like TLS use. A standard 
 
 Statistical tests are diagnostics, not proof of security, and none of these results suggest the construction is secure.
 
-- **Statistics.** The hashed keystream passes the standard tests, because SHA-256 makes it pass. The raw keystream also passes across a wide range of precisions, but in exactly the range where rounding and real motion look the same, so passing doesn't show the motion is random. In the 2D version, about 5% of accepted orbits were numerically broken, with energy errors as large as 2e5, and their raw output failed. Moving to 3D removed them from the samples on its own: the drift and stall checks added at the same time didn't reject a single candidate there.
+- **Statistics.** The hashed keystream passes the standard tests, because SHA-256 makes it pass. The raw keystream also passes across a wide range of precisions, but in exactly the range where rounding and real motion look the same, so passing doesn't show the motion is random. In the 2D version, about 5% of accepted orbits were numerically broken, with energy errors as large as 2&nbsp;×&nbsp;10<sup>5</sup>, and their raw output failed. Moving to 3D removed them from the samples on its own: the drift and stall checks added at the same time didn't reject a single candidate there.
 - **Sensitivity.** Flipping one bit of a seed changes about half the output bits, but that's SHAKE-256 at work, not the orbit. Nudging the starting conditions directly by the smallest possible amount still changes the output once the warm-up amplifies it, though in 3D a few orbits never diverged at all.
 - **Reproducibility.** Output is identical across repeated runs and fresh processes. Any change to the integrator's settings destroys it. It has never been tested across different machines, and it's tied to REBOUND 5.2.2.
 - **Cost.** In 3D, the keystream is about 1,400 times slower than SHAKE-256 once an orbit is known, and about 7,000 times slower counting the work of finding the orbit. The 2D version was far worse: 2,300 and 58,000 times.
 - **2D against 3D.** Moving to 3D cut the rejection rate from 88% to 68.5% and the median derivation time from 0.83 to 0.084 seconds, but it also made the orbits less chaotic: the median Lyapunov estimate fell from 0.60 to 0.44.
 - **Nonce reuse.** Encrypting two messages with the same key and nonce means that knowing one reveals the other.
 
-![The share of orbits against the seconds taken to derive one, and against the Lyapunov estimate over the window, for 2D and 3D, both on log scales. 3D derivations are about ten times faster, with a median of 0.084 seconds against 0.83. The 3D Lyapunov estimates sit a little lower, with a median of 0.44 against 0.60, and six 3D orbits fall below the figure eight's 0.10. The 2D curve leaves out the nine orbits whose energy broke.](/figures/dimensions.png)
+![The share of orbits against the seconds taken to derive one, and against the Lyapunov estimate over the window, for 2D and 3D, both on log scales. 3D derivations are about ten times faster, with a median of 0.084 seconds against 0.83. The 3D Lyapunov estimates sit a little lower, with a median of 0.44 against 0.60, and six 3D orbits fall below the figure eight's 0.10. The 2D curve leaves out the nine orbits whose energy broke.](/figures/dimensions.png '2D against 3D: time to derive an orbit, and how chaotic it is.')
 
 The answer to the question I started with: the chaotic dynamics offer no measurable benefit over conventional approaches. Everything that makes the output look random comes from the hash functions around them, and everything that makes it slow comes from the simulation portion.
 

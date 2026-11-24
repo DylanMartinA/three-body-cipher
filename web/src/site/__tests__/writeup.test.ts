@@ -20,7 +20,34 @@ describe('renderWriteup', () => {
   })
 
   it('wraps the whole writeup in one article', () => {
-    expect(renderWriteup('Text')).toMatch(/^<article class="writeup">\n<p>Text<\/p>\n<\/article>$/)
+    expect(renderWriteup('Text')).toContain('<article class="writeup">\n<p>Text</p>\n</article>')
+  })
+
+  it('lists the sections beside the article, linked to their headings', () => {
+    const html = renderWriteup('## Watching chaos\n\nText\n\n### Detail\n\n## Keys')
+    expect(html).toContain(
+      '<nav class="toc" aria-label="Contents">' +
+        '<a href="#watching-chaos">Watching chaos</a><a href="#keys">Keys</a></nav>',
+    )
+  })
+
+  it('makes an image on its own a figure, captioned by its title', () => {
+    const html = renderWriteup(
+      '![Two curves, one "flat"](/figures/a.png "Alice\'s & Bob\'s gaps.")',
+    )
+    expect(html).toContain(
+      '<figure><img src="/figures/a.png" alt="Two curves, one &quot;flat&quot;">' +
+        "<figcaption>Alice's &amp; Bob's gaps.</figcaption></figure>",
+    )
+    expect(html).not.toContain('<p><img')
+  })
+
+  it('keeps an image inside running text as an image', () => {
+    expect(renderWriteup('See ![a dot](/a.png) here')).toContain('<p>See <img')
+  })
+
+  it('passes the superscripts in the prose through', () => {
+    expect(renderWriteup('from 10<sup>−8</sup> up')).toContain('<p>from 10<sup>−8</sup> up</p>')
   })
 })
 

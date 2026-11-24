@@ -91,7 +91,8 @@ beforeEach(async () => {
   fetched = []
   scene.drawn = []
   document.body.innerHTML =
-    '<canvas id="scene"></canvas><aside id="panel"></aside><div id="bar"></div>'
+    '<canvas id="scene"></canvas><aside id="panel"></aside><div id="bar"></div>' +
+    '<nav class="toc"></nav>'
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.stubGlobal(
     'fetch',
