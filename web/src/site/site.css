@@ -38,7 +38,32 @@
   height: 96px;
 }
 
+/* the first time a wheel scrolls past the scene or a finger touches it */
+.scene-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms;
+}
+
+.scene-hint.shown {
+  opacity: 1;
+}
+
 @media (width >= 800px) {
+  /* centered on the part of the scene the panel leaves, where the orbit is framed */
+  .scene-hint {
+    left: calc((100% - var(--panel-width) - 2 * var(--space-4)) / 2);
+  }
+
   .app {
     height: 80svh;
     /* the open Message section and the panel's insets, at 1280x720 */
@@ -50,6 +75,11 @@
 @media (width < 800px) {
   .site-header nav {
     display: none;
+  }
+
+  /* the app is a grid there, and this sets the hint in the scene's cell */
+  .scene-hint {
+    grid-area: 1 / 1;
   }
 }
 

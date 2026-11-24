@@ -8,7 +8,7 @@ const scene = vi.hoisted(() => ({ drawn: [] as boolean[][] }))
 // the page as it runs, on the prepared files, with the parts that need webgl or a 2d canvas left
 // out
 vi.mock('../../scene/view', () => ({
-  createView: () => ({ orbits: [] }),
+  createView: () => ({ orbits: [], controls: {} }),
   resizeView: () => {},
   resetCamera: () => {},
   showOrbits: (_view: unknown, _masses: unknown, drawn: { faint: boolean }[]) => {
