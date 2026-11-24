@@ -570,3 +570,10 @@ select:disabled {
 .writeup h2 a:hover {
   text-decoration: underline;
 }
+
+/* figures from scripts/site_figures.py, drawn at the column's width */
+.writeup img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
