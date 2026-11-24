@@ -1,4 +1,5 @@
 import '../style.css'
+import './site.css'
 import type { Validation } from '../api/types'
 import { type Keyed, type Stage, createStage, drawOrbits, runFrames } from '../drawing'
 import { stepIndex } from '../scene/bodies'
@@ -60,10 +61,6 @@ const panel = document.getElementById('panel') as HTMLElement
 const barElement = document.getElementById('bar') as HTMLElement
 const sections = createSections(panel)
 const status = createStatus(panel)
-// the scene takes the wheel for zooming, so the writeup under it gets a way in from the panel
-const writeupLink = link('#encrypting-with-three-bodies', 'Writeup below')
-writeupLink.className = 'writeup-link'
-panel.append(writeupLink)
 const report = (text: string, failed: boolean) => showStatus(status, text, failed)
 const editor = createEditor(sections.system.body, 3, null)
 const verdict = document.createElement('p')
@@ -366,6 +363,8 @@ async function start(): Promise<void> {
     decryptMessage,
     report,
   )
+  // a line shorter than the app's, so the Message section fits the scene
+  message.text.rows = 2
   message.text.before(preparedNote)
   message.encrypt.parentElement!.after(reuseNote)
   keystream = createKeystream(sections.message.body)

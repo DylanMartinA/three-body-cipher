@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
-import { renderWriteup } from './src/site/writeup'
+import { renderHeader, renderWriteup } from './src/site/writeup'
 
 export default defineConfig(({ mode }) => ({
   plugins: mode === 'static' ? [staticSite()] : [],
@@ -16,8 +16,8 @@ export default defineConfig(({ mode }) => ({
   },
 }))
 
-// the static site's own entry, which reads the prepared data instead of calling the api, and the
-// writeup rendered into the page under the app
+// the static site's own entry, which reads the prepared data instead of calling the api, a header
+// over the app, and the writeup rendered into the page under it
 function staticSite(): Plugin {
   return {
     name: 'static-site',
@@ -27,6 +27,7 @@ function staticSite(): Plugin {
         const markdown = readFileSync(new URL('content/writeup.md', import.meta.url), 'utf8')
         return html
           .replace('/src/main.ts', '/src/site/main.ts')
+          .replace('<div class="app">', `${renderHeader()}\n    <div class="app">`)
           .replace('</body>', `${renderWriteup(markdown)}\n</body>`)
       },
     },

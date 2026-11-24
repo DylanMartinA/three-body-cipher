@@ -1,0 +1,113 @@
+/* the static site only: a header over the app, the scene as a block the page scrolls past, and the
+   writeup under it */
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  height: var(--space-12);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.site-header h1 {
+  margin: 0;
+  font-size: var(--text-large);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.site-header nav {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.site-header nav a {
+  color: var(--color-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-header nav a:hover {
+  color: var(--color-text);
+}
+
+/* the Message section is the panel's tallest, so it gives up some height to fit the scene */
+.keystream {
+  height: 96px;
+}
+
+@media (width >= 800px) {
+  .app {
+    height: 80svh;
+    /* the open Message section and the panel's insets, at 1280x720 */
+    min-height: 632px;
+    border-bottom: 1px solid var(--color-line);
+  }
+}
+
+@media (width < 800px) {
+  .site-header nav {
+    display: none;
+  }
+}
+
+/* the writeup, one column under the app */
+.writeup {
+  max-width: 65ch;
+  margin: 0 auto;
+  padding: var(--space-12) var(--space-4);
+  font-size: var(--text-large);
+  line-height: var(--line-large);
+}
+
+.writeup h2 {
+  margin: var(--space-12) 0 var(--space-4);
+  font-size: var(--text-large);
+  font-weight: 600;
+}
+
+.writeup p,
+.writeup ul,
+.writeup ol {
+  margin: 0 0 var(--space-4);
+}
+
+.writeup ul,
+.writeup ol {
+  padding-left: var(--space-6);
+}
+
+.writeup li > ul {
+  margin: 0;
+}
+
+.writeup strong {
+  font-weight: 600;
+}
+
+.writeup code {
+  font-family: var(--font-mono);
+}
+
+.writeup a {
+  color: var(--color-text);
+  text-decoration-color: var(--color-muted);
+  text-underline-offset: 2px;
+}
+
+.writeup h2 a {
+  text-decoration: none;
+}
+
+.writeup h2 a:hover {
+  text-decoration: underline;
+}
+
+/* figures from scripts/site_figures.py, drawn at the column's width */
+.writeup img {
+  display: block;
+  width: 100%;
+  height: auto;
+}

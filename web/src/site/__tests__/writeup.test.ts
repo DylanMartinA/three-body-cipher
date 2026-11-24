@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { renderWriteup, slug } from '../writeup'
+import { SECTIONS, renderHeader, renderWriteup, slug } from '../writeup'
+
+const WRITEUP = readFileSync(join(import.meta.dirname, '../../../content/writeup.md'), 'utf8')
 
 describe('renderWriteup', () => {
   it('makes every heading a link to itself', () => {
@@ -23,5 +27,21 @@ describe('renderWriteup', () => {
 describe('slug', () => {
   it('keeps letters and digits, with single hyphens between words', () => {
     expect(slug('2D against 3D: what changed?')).toBe('2d-against-3d-what-changed')
+  })
+})
+
+describe('renderHeader', () => {
+  it('links each main section by a short name to a heading the writeup has', () => {
+    const header = renderHeader()
+    const ids = [...renderWriteup(WRITEUP).matchAll(/<h2 id="([^"]+)"/g)].map(([, id]) => id)
+    for (const [name, heading] of SECTIONS) {
+      expect(header).toContain(`<a href="#${slug(heading)}">${name}</a>`)
+      expect(ids).toContain(slug(heading))
+    }
+  })
+
+  it('carries the title, which the writeup leaves out', () => {
+    expect(renderHeader()).toContain('<h1>Encrypting with three bodies</h1>')
+    expect(renderWriteup(WRITEUP)).not.toContain('<h1')
   })
 })

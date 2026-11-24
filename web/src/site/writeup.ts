@@ -15,6 +15,25 @@ const writeup = new Marked({
   },
 })
 
+const TITLE = 'Encrypting with three bodies'
+// the header's links: a short name for each of the writeup's main sections, by its heading
+export const SECTIONS: [string, string][] = [
+  ['Chaos', 'Watching chaos'],
+  ['Keystream', 'From motion to bytes'],
+  ['Keys', 'Keys'],
+  ['Public keys', 'Can orbits do public-key encryption?'],
+  ['Evaluation', 'What the evaluation found'],
+  ['Limitations', 'Limitations'],
+]
+
+export function renderHeader(): string {
+  const links = SECTIONS.map(([name, heading]) => `<a href="#${slug(heading)}">${name}</a>`)
+  return (
+    `<header class="site-header">\n<h1>${TITLE}</h1>\n` +
+    `<nav aria-label="Sections">${links.join('')}</nav>\n</header>`
+  )
+}
+
 export function renderWriteup(markdown: string): string {
   return `<article class="writeup">\n${writeup.parse(markdown, { async: false })}</article>`
 }

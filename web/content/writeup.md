@@ -3,8 +3,6 @@ Draft content for the site.
 Every number comes from EVALUATION.md, the results files, or the session summaries.
 -->
 
-# Encrypting with three bodies
-
 This is an experiment in using the chaotic motion of three gravitating bodies to encrypt messages. A secret key decides where three bodies start. A physics simulation runs them forward. Their motion is sampled and turned into a stream of bytes, and that stream is combined with a message to encrypt it. The view above lets you watch it happen.
 
 The short version of what I found: it works as a cipher, but the chaos isn't what makes it work. Every property that matters for security turned out to come from the standard cryptographic pieces around the simulation, not from the simulation itself. This page explains how it's built, what I measured, and why the more ambitious idea, getting public-key encryption out of orbits, doesn't hold up.
