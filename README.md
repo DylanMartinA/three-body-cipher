@@ -128,6 +128,44 @@ digits, and reach the API only in request bodies. Keypairs come from the browser
 X25519, and a browser without it says so under Keys, where it can still encrypt to a recipient's
 public key.
 
+## Static site
+
+The static site is the web app without the API, for any host that serves files. Its first screen
+is the app, and the writeup in `web/content/writeup.md` is rendered under it when the site is
+built. From the project root:
+
+    npm --prefix web run build:static
+
+writes the whole site to `web/dist-static`, ready to upload as it is. To look at it locally:
+
+    cd web && npx vite preview --outDir dist-static
+
+and open the address it prints. The build expects to sit at the root of its domain. For a
+subpath, pass the path on, and the data and figure paths follow it:
+
+    npm --prefix web run build:static -- --base /three-body/
+
+The site never calls the API. It replays orbits prepared by `scripts/export_static.py` in
+`web/public/static-data`: four systems (demo seed 2 and demo nonce 2, which the page starts on,
+demo seed 5 and demo nonce 3, the figure eight and the Pythagorean problem), the demo key's keyed
+orbit for each at spreads of 1e-6, 1e-3 and 1e-1, a wrong key's orbit at 1e-6, and one message
+encrypted to a demo public key. That is about 5.4 MB, 2.1 MB gzipped. Encrypt and Decrypt run in
+the page on those keystreams, so only ciphertexts made there decrypt, and every message on one
+system and spread shares a keystream. Random, Generate and Use mine are hidden, and the body
+fields only show their values, since those need the simulation. Below 800 px wide, the panel
+moves under the scene.
+
+The demo key, the wrong key and the demo keypair are published with the site on purpose. Each
+comes from a fixed label anyone can hash, the page labels them as published, and they protect
+nothing.
+
+The writeup's figures are PNGs in `web/public/figures`, drawn in the page's colors by
+`scripts/site_figures.py`. The output of both scripts is committed, so a build needs only npm.
+Run them again after changing anything they draw from:
+
+    uv run python scripts/export_static.py
+    uv run python scripts/site_figures.py
+
 ## Command line
 
 The `threebody` command makes a seed, and encrypts and decrypts files with it, in the seed format.
