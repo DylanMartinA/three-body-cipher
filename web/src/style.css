@@ -297,7 +297,8 @@ select:disabled {
 
 .key-label {
   flex: none;
-  width: 64px;
+  width: 72px;
+  white-space: nowrap;
   font-size: var(--text-small);
   color: var(--color-muted);
 }

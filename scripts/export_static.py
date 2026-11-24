@@ -20,8 +20,10 @@ from threebody.simulation import Body
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC_DATA = ROOT / 'web' / 'public' / 'static-data'
-# by their names in /api/systems; the two demo systems were picked for how they look in 3D
-SYSTEMS = ('figure eight', 'pythagorean', 'demo seed 2, demo nonce 2', 'demo seed 5, demo nonce 3')
+# by their names in /api/systems; the two demo systems were picked for how they look in 3D. The
+# page starts on the first, whose keyed orbit pulls visibly away from the public one at the default
+# spread
+SYSTEMS = ('demo seed 2, demo nonce 2', 'demo seed 5, demo nonce 3', 'figure eight', 'pythagorean')
 SPREADS = (1e-6, 1e-3, 1e-1)
 PUBLIC_KEY_SYSTEM = 'demo seed 2, demo nonce 2'
 PUBLIC_KEY_MESSAGE = 'Encrypted to the demo public key ahead of time.'

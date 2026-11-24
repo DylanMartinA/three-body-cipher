@@ -112,21 +112,21 @@ describe('loading', () => {
   it('draws the demo key’s keyed orbit over the faint public run, from prepared files only', () => {
     expect(fetched).toEqual([
       '/static-data/index.json',
-      '/static-data/figure-eight/public.json',
-      '/static-data/figure-eight/keyed-1e-06.json',
+      '/static-data/demo-seed-2-demo-nonce-2/public.json',
+      '/static-data/demo-seed-2-demo-nonce-2/keyed-1e-06.json',
     ])
     expect(scene.drawn.at(-1)).toEqual([true, false])
     expect(document.querySelector('.verdict')!.textContent).toBe('Usable')
   })
 
   it('loads a picked system’s files once, and a spread’s keyed orbit when it is chosen', async () => {
-    choose(field('Starting system'), '1')
+    choose(field('Starting system'), '3')
     await loaded('pythagorean/keyed-1e-06.json')
     expect(document.querySelector('.verdict')!.textContent).toBe('Body 1 leaves at t = 60.0')
     choose(document.querySelector('#bar select')!, '0.1')
     await vi.waitFor(() => expect(fetched).toContain('/static-data/pythagorean/keyed-1e-01.json'))
     choose(field('Starting system'), '0')
-    choose(field('Starting system'), '1')
+    choose(field('Starting system'), '3')
     await vi.waitFor(() => expect(status().textContent).toMatch(/^Keyed orbit derived ahead/))
     expect(fetched.filter((path) => path.endsWith('pythagorean/public.json'))).toHaveLength(1)
   })
@@ -160,15 +160,15 @@ describe('encrypt and decrypt', () => {
     const second = await encrypt('Meet at ten!')
     expect(second.slice(0, 40)).toBe(first.slice(0, 40))
     expect(document.querySelector('.message-actions')!.nextElementSibling!.textContent).toMatch(
-      /^The demo key is public, and every message here shares this orbit's keystream/,
+      /^The demo key is public, and every message here reuses this orbit's keystream/,
     )
   })
 
   it('opens a ciphertext from another system and spread on that system and spread', async () => {
     choose(field('Starting system'), '2')
-    await loaded('demo-seed-2-demo-nonce-2/keyed-1e-06.json')
+    await loaded('figure-eight/keyed-1e-06.json')
     choose(document.querySelector('#bar select')!, '0.001')
-    await loaded('demo-seed-2-demo-nonce-2/keyed-1e-03.json')
+    await loaded('figure-eight/keyed-1e-03.json')
     const ciphertext = await encrypt('Meet at nine')
     choose(field('Starting system'), '0')
     await vi.waitFor(() => expect(status().textContent).toMatch(/^Keyed orbit derived ahead/))
@@ -182,12 +182,14 @@ describe('encrypt and decrypt', () => {
     const ciphertext = await encrypt('Meet at nine')
     radio('decrypt-key', 'wrong').click()
     await decrypt(ciphertext, /^Decrypted/)
-    expect(fetched.at(-1)).toBe('/static-data/figure-eight/wrong-key.json')
+    expect(fetched.at(-1)).toBe('/static-data/demo-seed-2-demo-nonce-2/wrong-key.json')
     expect(status().textContent).toBe("Decrypted 12 bytes with the wrong key, which aren't text")
     expect(shown('Decrypted bytes, not text')).toMatch(/^[0-9a-f]{24}$/)
     // encrypting again goes back to the demo key's orbit
     await encrypt('Meet at ten')
-    expect(fetched.filter((path) => path.endsWith('figure-eight/keyed-1e-06.json'))).toHaveLength(1)
+    expect(
+      fetched.filter((path) => path.endsWith('demo-seed-2-demo-nonce-2/keyed-1e-06.json')),
+    ).toHaveLength(1)
     expect(status().textContent).toBe('Encrypted 11 bytes with the demo key')
   })
 
@@ -196,13 +198,13 @@ describe('encrypt and decrypt', () => {
     expect(button('Encrypt').disabled).toBe(false)
     choose(document.querySelector('#bar select')!, '0.001')
     expect(button('Encrypt').disabled).toBe(true)
-    await loaded('figure-eight/keyed-1e-03.json')
+    await loaded('demo-seed-2-demo-nonce-2/keyed-1e-03.json')
     expect(button('Encrypt').disabled).toBe(false)
   })
 
   it('has a wrong key orbit only at the default spread', async () => {
     choose(document.querySelector('#bar select')!, '0.1')
-    await loaded('figure-eight/keyed-1e-01.json')
+    await loaded('demo-seed-2-demo-nonce-2/keyed-1e-01.json')
     const ciphertext = await encrypt('Meet at nine')
     radio('decrypt-key', 'wrong').click()
     await decrypt(ciphertext, /^The wrong key/)
@@ -221,6 +223,8 @@ describe('encrypt and decrypt', () => {
 
 describe('public keys', () => {
   it('show the prepared ciphertext instead of Encrypt, and open it with the demo private key', async () => {
+    choose(field('Starting system'), '2')
+    await loaded('figure-eight/keyed-1e-06.json')
     radio('key-mode', 'public').click()
     await vi.waitFor(() => expect(status().textContent).toBe('Showing figure eight'))
     expect(field<HTMLTextAreaElement>('Message').hidden).toBe(true)
@@ -231,7 +235,7 @@ describe('public keys', () => {
     await vi.waitFor(() => expect(status().textContent).toMatch(/^Decrypted/))
     expect(shown('Decrypted')).toBe('Encrypted to the demo public key ahead of time.')
     expect(status().textContent).toBe('Decrypted 47 bytes with the demo private key')
-    expect(field<HTMLSelectElement>('Starting system').value).toBe('2')
+    expect(field<HTMLSelectElement>('Starting system').value).toBe('0')
     expect(fetched.at(-1)).toBe('/static-data/public-key.json')
   })
 

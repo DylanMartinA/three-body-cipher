@@ -76,8 +76,7 @@ const preparedNote = note(
     'ciphertext was made ahead of time',
 )
 const reuseNote = note(
-  "The demo key is public, and every message here shares this orbit's keystream, the reuse " +
-    'weakness ',
+  "The demo key is public, and every message here reuses this orbit's keystream, a weakness ",
 )
 reuseNote.append(link('#limitations', 'described below'))
 
