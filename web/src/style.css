@@ -578,3 +578,43 @@ select:disabled {
   width: 100%;
   height: auto;
 }
+
+/* phones: the scene takes the top 60% of the screen with the bar over its foot, and the panel moves
+   under it, so the page scrolls past both */
+@media (width < 800px) {
+  .app {
+    display: grid;
+    grid-template-rows: 60svh auto;
+    height: auto;
+  }
+
+  #scene,
+  .bar {
+    grid-area: 1 / 1;
+  }
+
+  #scene {
+    position: static;
+  }
+
+  /* the playback controls on one row and the rest on a second */
+  .bar {
+    position: static;
+    align-self: end;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    margin: var(--space-4);
+  }
+
+  .bar .slider {
+    width: 100%;
+  }
+
+  .panel {
+    position: static;
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    margin: 0 var(--space-4) var(--space-4);
+  }
+}
