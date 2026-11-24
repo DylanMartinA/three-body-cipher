@@ -27,7 +27,7 @@ Two bodies orbiting each other follow simple, repeating paths that can be writte
 
 Two classic configurations show both extremes.
 
-- **The figure eight.** Three equal masses chase each other around a single figure-eight path, a solution found by Chenciner and Montgomery in 2000. It's stable. Nudge one body by 1e-8 and the two runs drift apart only slowly, roughly in proportion to time.
+- **The figure eight.** Three equal masses chase each other around a single figure-eight path, a solution found numerically by Moore in 1993 and proved to exist by Chenciner and Montgomery in 2000. It's stable. Nudge one body by 1e-8 and the two runs drift apart only slowly, roughly in proportion to time.
 - **The Pythagorean problem.** Masses of 3, 4 and 5 start at rest at the corners of a 3-4-5 triangle, a setup Burrau studied in 1913. After a tangle of close encounters, the lightest body is flung out around t = 60, and the other two leave together as a tight binary.
 
 The simulations use REBOUND, an open-source N-body code, with its IAS15 integrator. IAS15 adapts its step size, taking tiny steps through close encounters and larger ones elsewhere, which is what keeps chaotic runs accurate. Units are chosen so the gravitational constant is 1.
@@ -37,7 +37,7 @@ The simulations use REBOUND, an open-source N-body code, with its IAS15 integrat
 The basic experiment is to run a system twice, once as given and once with one body nudged by a tiny amount, and measure how far apart the two runs get.
 
 - **The figure eight** grows from a separation of 1e-8 to about 5e-6 by t = 100, with no exponential stretch.
-- **The Pythagorean problem** spikes at each close encounter, then climbs exponentially from about t = 25 until the escape, after which it levels off.
+- **The Pythagorean problem** spikes at each close encounter, then climbs exponentially from about t = 30 until the escape, after which it levels off.
 
 ![The separation between each preset and its nudged twin from t = 0 to 100, on a log scale. The figure eight's rises slowly from 1e-8 to a few times 1e-6. The Pythagorean problem's spikes at each close encounter, climbs steadily from about t = 30 to around 1 by t = 60, then levels off between about 1 and 10.](/figures/separation.png)
 
@@ -45,7 +45,7 @@ A finite-time Lyapunov estimate puts a number on this: the average rate at which
 
 ![Finite-time Lyapunov estimates from t = 0 to 100. The figure eight's peaks near 1.4 early on and falls steadily to about 0.06. The Pythagorean problem's spikes at its close encounters, rises from about t = 30 to around 0.3 by the escape, then eases to about 0.22.](/figures/lyapunov.png)
 
-Shrinking the nudge revealed something more interesting. Nudges of 1e-4 and 1e-7 track each other three orders of magnitude apart, as they should. But after the deep close pass near t = 16, a 1e-13 nudge becomes indistinguishable from a 1e-10 one. Below roughly 1e-10, the difference between two runs is set by the integrator's own rounding, not by the nudge. Tightening IAS15's tolerance didn't lower that floor.
+Shrinking the nudge revealed something more interesting. Nudges of 1e-4 and 1e-7 track each other three orders of magnitude apart, as they should. But after the deep close pass near t = 16, a 1e-13 nudge becomes indistinguishable from a 1e-10 one. Below roughly 1e-10, the difference between two runs is set by the integrator's own rounding, not by the nudge.
 
 ![The separation from the unnudged Pythagorean run for nudges of 1e-4, 1e-7, 1e-10 and 1e-13, on a log scale. The 1e-4 and 1e-7 curves keep the same shape three orders of magnitude apart. The 1e-13 curve jumps up at the close pass near t = 16 and from about t = 20 lies on top of the 1e-10 curve.](/figures/nudge-sweep.png)
 
@@ -79,7 +79,7 @@ The app works differently, and closer to the idea I started with: you design the
 
 Without the secret you can see the public orbit, but not the keyed one. At the default spread the two start out indistinguishable, and for most systems the bright one visibly pulls away during playback.
 
-The spread can't go below 1e-7. Smaller than that, the set of possible offsets shrinks to something an attacker could search directly, and the raw extractor's low bits start to follow the public run.
+The spread can't go below 1e-7. Smaller than that, some keyed orbits start the window with values so close to the public run's that the raw extractor's low bits start to follow the public run. From 1e-7 up, no measured orbit started that close.
 
 ## Can orbits do public-key encryption?
 
@@ -102,7 +102,7 @@ What the app does instead is the approach real systems like TLS use. A standard 
 
 Statistical tests are diagnostics, not proof of security, and none of these results suggest the construction is secure.
 
-- **Statistics.** The hashed keystream passes the standard tests, because SHA-256 makes it pass. The raw keystream also passes across a wide range of precisions, but in exactly the range where rounding and real motion look the same, so passing doesn't show the motion is random. In the 2D version, about 5% of accepted orbits were numerically broken, with energy errors as large as 2e5, and their raw output failed. Moving to 3D and adding the drift and stall checks removed them from the samples.
+- **Statistics.** The hashed keystream passes the standard tests, because SHA-256 makes it pass. The raw keystream also passes across a wide range of precisions, but in exactly the range where rounding and real motion look the same, so passing doesn't show the motion is random. In the 2D version, about 5% of accepted orbits were numerically broken, with energy errors as large as 2e5, and their raw output failed. Moving to 3D removed them from the samples on its own: the drift and stall checks added at the same time didn't reject a single candidate there.
 - **Sensitivity.** Flipping one bit of a seed changes about half the output bits, but that's SHAKE-256 at work, not the orbit. Nudging the starting conditions directly by the smallest possible amount still changes the output once the warm-up amplifies it, though in 3D a few orbits never diverged at all.
 - **Reproducibility.** Output is identical across repeated runs and fresh processes. Any change to the integrator's settings destroys it. It has never been tested across different machines, and it's tied to REBOUND 5.2.2.
 - **Cost.** In 3D, the keystream is about 1,400 times slower than SHAKE-256 once an orbit is known, and about 7,000 times slower counting the work of finding the orbit. The 2D version was far worse: 2,300 and 58,000 times.
@@ -117,7 +117,7 @@ The answer to the question I started with: the chaotic dynamics offer no measura
 
 - It's an experiment, not a secure cipher.
 - There's no integrity protection. Flipping a bit of the ciphertext flips the same bit of the message, and the header isn't authenticated, so some changes to it give garbage while others are absorbed by rounding.
-- Reusing a key and nonce leaks both messages.
+- Reusing a key and nonce leaks the XOR of the two messages, so knowing one reveals the other.
 - Output isn't guaranteed to match across machines or REBOUND versions, and has only been tested on one machine.
 - The raw extractor's low bits are numerical error, not physics.
 - Deriving an orbit costs real computation, and a crafted ciphertext can take around 13 minutes to fail.
@@ -139,10 +139,11 @@ The stack:
 
 During the development of this project, lots of sources were used to research the related topics, formost of which being:
 
-- H. Rein and S.-F. Liu, "REBOUND: an open-source multi-purpose N-body code for collisional dynamics," Astronomy & Astrophysics 537, A128 (2012).
-- H. Rein and D. S. Spiegel, "IAS15: a fast, adaptive, high-order integrator for gravitational dynamics, accurate to machine precision over a billion orbits," MNRAS 446, 1424 (2015).
-- A. Chenciner and R. Montgomery, "A remarkable periodic solution of the three-body problem in the case of equal masses," Annals of Mathematics 152, 881 (2000).
-- C. Burrau, "Numerische Berechnung eines Spezialfalles des Dreikörperproblems," Astronomische Nachrichten 195, 113 (1913).
-- L. Kocarev and Z. Tasev, "Public-key encryption based on Chebyshev maps," ISCAS 2003.
-- P. Bergamo, P. D'Arco, A. De Santis and L. Kocarev, "Security of public-key cryptosystems based on Chebyshev polynomials," IEEE Transactions on Circuits and Systems I 52(7) (2005).
-- A. Langley, M. Hamburg and S. Turner, "Elliptic Curves for Security," RFC 7748 (2016).
+- H. Rein and S.-F. Liu, "[REBOUND: an open-source multi-purpose N-body code for collisional dynamics](https://doi.org/10.1051/0004-6361/201118085)," Astronomy & Astrophysics 537, A128 (2012).
+- H. Rein and D. S. Spiegel, "[IAS15: a fast, adaptive, high-order integrator for gravitational dynamics, accurate to machine precision over a billion orbits](https://doi.org/10.1093/mnras/stu2164)," MNRAS 446, 1424 (2015).
+- C. Moore, "[Braids in classical dynamics](https://doi.org/10.1103/PhysRevLett.70.3675)," Physical Review Letters 70, 3675 (1993).
+- A. Chenciner and R. Montgomery, "[A remarkable periodic solution of the three-body problem in the case of equal masses](https://doi.org/10.2307/2661357)," Annals of Mathematics 152, 881 (2000).
+- C. Burrau, "[Numerische Berechnung eines Spezialfalles des Dreikörperproblems](https://doi.org/10.1002/asna.19131950602)," Astronomische Nachrichten 195, 113 (1913).
+- L. Kocarev and Z. Tasev, "[Public-key encryption based on Chebyshev maps](https://doi.org/10.1109/ISCAS.2003.1204947)," ISCAS 2003.
+- P. Bergamo, P. D'Arco, A. De Santis and L. Kocarev, "[Security of public-key cryptosystems based on Chebyshev polynomials](https://doi.org/10.1109/TCSI.2005.851701)," IEEE Transactions on Circuits and Systems I 52(7) (2005).
+- A. Langley, M. Hamburg and S. Turner, "[Elliptic Curves for Security](https://doi.org/10.17487/RFC7748)," RFC 7748 (2016).
