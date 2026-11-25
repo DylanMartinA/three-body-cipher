@@ -3,8 +3,8 @@ import type { SampledPositions } from '../api/types'
 
 export type Region = { center: Vector3; radius: number }
 
-// pixels along the right and bottom edges that floating controls cover
-export type Insets = { right: number; bottom: number }
+// pixels along the edges that floating controls cover
+export type Insets = { left: number; right: number; bottom: number }
 
 // the share of the bodies' time left out at each end of every axis, so a body that wanders far
 // for a moment doesn't shrink the rest of the orbit to a dot
@@ -78,6 +78,6 @@ export function fitDistance(
   const tanHalf = Math.tan((verticalFovDegrees * Math.PI) / 360)
   const fullHeight = height + insets.bottom
   const tanVertical = (tanHalf * (height - insets.bottom)) / fullHeight
-  const tanHorizontal = (tanHalf * (width - insets.right)) / fullHeight
+  const tanHorizontal = (tanHalf * (width - insets.left - insets.right)) / fullHeight
   return radius / Math.sin(Math.atan(Math.min(tanVertical, tanHorizontal)))
 }

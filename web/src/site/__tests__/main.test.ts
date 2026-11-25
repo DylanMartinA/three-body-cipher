@@ -146,22 +146,18 @@ describe('loading', () => {
     expect(keys.textContent).not.toMatch(/secret/i)
   })
 
-  it('opens on the guide, with the others summed up in a line', () => {
-    const guide = document.getElementById('section-guide')!
+  it('opens with the guide beside the panel, and System open in it', () => {
+    const guide = document.querySelector<HTMLElement>('.guide')!
     expect(guide.hidden).toBe(false)
-    expect(guide.textContent).toMatch(/^Three bodies orbit under gravity/)
+    expect(guide.querySelector('p')!.textContent).toMatch(/^Three bodies orbit under gravity/)
     expect(guide.querySelectorAll('li')).toHaveLength(3)
-    expect(document.getElementById('section-system')!.hidden).toBe(true)
     const toggles = [...document.querySelectorAll('.section-toggle')]
     expect(toggles.map((toggle) => toggle.querySelector('.section-name')!.textContent)).toEqual([
       'System',
-      'Guide',
       'Keys',
       'Message',
     ])
-    ;(toggles[0] as HTMLButtonElement).click()
-    expect(guide.hidden).toBe(true)
-    expect(toggles[1].querySelector('.section-summary')!.textContent).toBe('How to use the view')
+    expect(document.getElementById('section-system')!.hidden).toBe(false)
   })
 })
 

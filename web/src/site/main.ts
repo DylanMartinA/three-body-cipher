@@ -43,7 +43,7 @@ import {
   loadPublic,
 } from './data'
 import { scrollPastScene } from './gestures'
-import { fillGuide } from './guide'
+import { createGuide } from './guide'
 import { followSections } from './toc'
 import { type DecryptKey, type SiteKeys, createSiteKeys, note, showNonce } from './keys'
 
@@ -62,10 +62,11 @@ type Shown = Wanted & { system: PreparedSystem; run: KeyedRun }
 const canvas = document.getElementById('scene') as HTMLCanvasElement
 const panel = document.getElementById('panel') as HTMLElement
 const barElement = document.getElementById('bar') as HTMLElement
+const guide = createGuide(panel)
 const sections = createSections(
   panel,
-  { system: 'System', guide: 'Guide', keys: 'Keys', message: 'Message' },
-  'guide',
+  { system: 'System', keys: 'Keys', message: 'Message' },
+  'system',
 )
 const status = createStatus(panel)
 const report = (text: string, failed: boolean) => showStatus(status, text, failed)
@@ -74,8 +75,6 @@ const verdict = document.createElement('p')
 verdict.className = 'verdict'
 sections.system.body.append(verdict)
 showSummary(sections.message, 'Empty')
-fillGuide(sections.guide.body)
-showSummary(sections.guide, 'How to use the view')
 // in place of Encrypt with public keys, since a message to a public key needs a fresh orbit
 const preparedNote = note(
   'Encrypting to a public key makes a new orbit, which needs the simulation, so this ' +
@@ -357,7 +356,7 @@ async function start(): Promise<void> {
   }
   const playback = createPlayback()
   bar = createBar(barElement, playback, () => resetCamera(stage.view), spreadChanged, index.spreads)
-  stage = createStage(canvas, panel, barElement, playback, bar)
+  stage = createStage(canvas, panel, barElement, playback, bar, guide)
   scrollPastScene(canvas.parentElement!, canvas, stage.view.controls)
   followSections(document.querySelector('.toc')!)
   keyModes = createKeyModes(

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { SampledPositions } from '../../api/types'
 import { fitDistance, regionOf } from '../framing'
 
-const noInsets = { right: 0, bottom: 0 }
+const noInsets = { left: 0, right: 0, bottom: 0 }
 
 describe('fitDistance', () => {
   it('fits the vertical field of view in a wide viewport', () => {
@@ -15,12 +15,17 @@ describe('fitDistance', () => {
   })
 
   it('fits only the part the insets leave uncovered', () => {
-    const covered = fitDistance(1, 40, 1280, 720, { right: 372, bottom: 64 })
+    const covered = fitDistance(1, 40, 1280, 720, { left: 0, right: 372, bottom: 64 })
     expect(covered).toBeGreaterThan(fitDistance(1, 40, 1280, 720, noInsets))
   })
 
   it('treats insets that leave a square as a square viewport', () => {
-    const covered = fitDistance(1, 40, 1000, 600, { right: 400, bottom: 0 })
+    const covered = fitDistance(1, 40, 1000, 600, { left: 0, right: 400, bottom: 0 })
+    expect(covered).toBeCloseTo(fitDistance(1, 40, 600, 600, noInsets))
+  })
+
+  it('takes the left and right insets together', () => {
+    const covered = fitDistance(1, 40, 1000, 600, { left: 150, right: 250, bottom: 0 })
     expect(covered).toBeCloseTo(fitDistance(1, 40, 600, 600, noInsets))
   })
 })

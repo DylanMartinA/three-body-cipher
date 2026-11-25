@@ -54,10 +54,11 @@ export function resizeView(view: OrbitView, width: number, height: number, inset
   renderer.setSize(width, height, false)
   // render a view as big as the canvas plus the insets, shifted so its center sits in the middle
   // of the part the controls leave uncovered
-  const fullWidth = width + insets.right
+  const shift = insets.right - insets.left
+  const fullWidth = width + Math.abs(shift)
   const fullHeight = height + insets.bottom
   camera.aspect = fullWidth / fullHeight
-  camera.setViewOffset(fullWidth, fullHeight, insets.right, insets.bottom, width, height)
+  camera.setViewOffset(fullWidth, fullHeight, Math.max(shift, 0), insets.bottom, width, height)
   camera.updateProjectionMatrix()
 }
 

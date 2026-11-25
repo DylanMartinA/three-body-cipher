@@ -33,22 +33,29 @@ export function createStage(
   barElement: HTMLElement,
   playback: Playback,
   bar: Bar,
+  // the static page's guide, in the top left corner while it is open
+  card?: HTMLElement,
 ): Stage {
-  // measured on the canvas, since the page can scroll; a panel that sits under the scene, as on a
-  // phone, covers none of it
+  // measured on the canvas, since the page can scroll; a panel or card that sits under the scene,
+  // as on a phone, covers none of it
   function insets(): Insets {
     const scene = canvas.getBoundingClientRect()
     const side = panel.getBoundingClientRect()
+    const corner = card && !card.hidden ? card.getBoundingClientRect() : null
     return {
+      left: corner && corner.top < scene.bottom ? corner.right - scene.left : 0,
       right: side.top < scene.bottom ? scene.right - side.left : 0,
       bottom: scene.bottom - barElement.getBoundingClientRect().top,
     }
   }
+  function fit(): void {
+    resizeView(view, canvas.clientWidth, canvas.clientHeight, insets())
+  }
   // about the size of an orbit, until one arrives
   const view = createView(canvas, { center: new Vector3(), radius: 2 }, insets())
-  window.addEventListener('resize', () =>
-    resizeView(view, canvas.clientWidth, canvas.clientHeight, insets()),
-  )
+  window.addEventListener('resize', fit)
+  // opening or closing the card changes its size, and the part of the scene it leaves
+  if (card) new ResizeObserver(fit).observe(card)
   return { view, playback, bar }
 }
 
