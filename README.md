@@ -160,11 +160,13 @@ comes from a fixed label anyone can hash, the page labels them as published, and
 nothing.
 
 The writeup's figures are PNGs in `web/public/figures`, drawn in the page's colors by
-`scripts/site_figures.py`. The output of both scripts is committed, so a build needs only npm.
-Run them again after changing anything they draw from:
+`scripts/site_figures.py`. The favicon is `web/public/favicon.svg`, and `scripts/favicon.py` draws
+its PNG fallbacks for older browsers and iOS from it. The output of these scripts is committed, so
+a build needs only npm. Run them again after changing anything they draw from:
 
     uv run python scripts/export_static.py
     uv run python scripts/site_figures.py
+    uv run python scripts/favicon.py
 
 ## Command line
 
