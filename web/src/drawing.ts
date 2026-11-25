@@ -25,7 +25,8 @@ export type Keyed = {
   request: KeyedDeriveRequest | null
 }
 
-export type Stage = { view: OrbitView; playback: Playback; bar: Bar }
+// fit sizes the view to the canvas and to whatever covers the scene now
+export type Stage = { view: OrbitView; playback: Playback; bar: Bar; fit: () => void }
 
 export function createStage(
   canvas: HTMLCanvasElement,
@@ -33,23 +34,35 @@ export function createStage(
   barElement: HTMLElement,
   playback: Playback,
   bar: Bar,
+  // the static page's guide, in the top left corner while it is open
+  card?: HTMLElement,
 ): Stage {
-  // measured on the canvas, since the page can scroll; a panel that sits under the scene, as on a
-  // phone, covers none of it
+  // measured on the canvas, since the page can scroll; a panel or card that sits under the scene,
+  // as on a phone, covers none of it
   function insets(): Insets {
     const scene = canvas.getBoundingClientRect()
     const side = panel.getBoundingClientRect()
+    const corner = card && !card.hidden ? card.getBoundingClientRect() : null
     return {
+      left: corner && corner.top < scene.bottom ? corner.right - scene.left : 0,
       right: side.top < scene.bottom ? scene.right - side.left : 0,
       bottom: scene.bottom - barElement.getBoundingClientRect().top,
     }
   }
+  function fit(): void {
+    resizeView(view, canvas.clientWidth, canvas.clientHeight, insets())
+  }
   // about the size of an orbit, until one arrives
   const view = createView(canvas, { center: new Vector3(), radius: 2 }, insets())
-  window.addEventListener('resize', () =>
-    resizeView(view, canvas.clientWidth, canvas.clientHeight, insets()),
-  )
-  return { view, playback, bar }
+  window.addEventListener('resize', fit)
+  return { view, playback, bar, fit }
+}
+
+// frames the camera on every orbit drawn, for whatever covers the scene now; opening or closing the
+// card in between leaves the camera where it is
+export function frameStage(stage: Stage): void {
+  stage.fit()
+  resetCamera(stage.view)
 }
 
 // onFrame shows whatever else follows the playback time
@@ -110,7 +123,7 @@ export function drawOrbits(
   const end = Math.max(...drawn.map(({ steps }) => steps.times[steps.times.length - 1]))
   if (fresh) {
     startPlayback(playback, start, end)
-    resetCamera(view)
+    frameStage(stage)
   } else {
     setRange(playback, start, end)
   }

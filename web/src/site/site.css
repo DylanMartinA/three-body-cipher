@@ -12,6 +12,7 @@
   --article-line: 1.65;
   /* about 65 characters a line: ch is the width of a 0, wider than the average letter */
   --article-column: 61ch;
+  --guide-width: 300px;
 }
 
 .site-header {
@@ -46,8 +47,36 @@
   color: var(--color-text);
 }
 
-.panel .guide-intro {
-  color: var(--color-text);
+/* the guide and the button that brings it back, in the scene's top left corner, clear of the
+   panel and the bar, with the panel's look but not its shadow */
+.guide,
+.guide-open {
+  position: absolute;
+  top: var(--space-4);
+  left: var(--space-4);
+}
+
+.guide {
+  width: var(--guide-width);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+}
+
+.guide-open {
+  background: var(--color-surface);
+}
+
+.guide-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-2);
+}
+
+.guide p {
+  margin: 0;
 }
 
 .guide-steps {
@@ -59,9 +88,10 @@
   margin-top: var(--space-1);
 }
 
-.panel .guide-view {
+.guide .guide-view {
   margin-top: var(--space-2);
   font-size: var(--text-small);
+  color: var(--color-muted);
 }
 
 /* the Message section is the panel's tallest, so it gives up some height to fit the scene */
@@ -90,9 +120,14 @@
 }
 
 @media (width >= 800px) {
-  /* centered on the part of the scene the panel leaves, where the orbit is framed */
+  /* centered on the part of the scene the panel and an open guide leave, where Reset view frames
+     the orbit */
   .scene-hint {
     left: calc((100% - var(--panel-width) - 2 * var(--space-4)) / 2);
+  }
+
+  .app:has(.guide:not([hidden])) .scene-hint {
+    left: calc(50% + (var(--guide-width) - var(--panel-width)) / 2);
   }
 
   .app {
@@ -111,6 +146,21 @@
   /* the app is a grid there, and this sets the hint in the scene's cell */
   .scene-hint {
     grid-area: 1 / 1;
+  }
+
+  /* in their own row between the scene and the panel */
+  .guide,
+  .guide-open {
+    position: static;
+    margin: 0 var(--space-4) var(--space-4);
+  }
+
+  .guide {
+    width: auto;
+  }
+
+  .guide-open {
+    justify-self: start;
   }
 }
 
