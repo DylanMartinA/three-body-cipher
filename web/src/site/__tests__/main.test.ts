@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { GlobalWindow } from 'happy-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // whether each orbit drawn is faint, for every time the scene draws
@@ -88,6 +89,8 @@ async function decrypt(ciphertext: string, outcome: RegExp): Promise<void> {
 
 beforeEach(async () => {
   vi.resetModules()
+  // wide enough for the guide to start open
+  ;(window as unknown as GlobalWindow).happyDOM.setViewport({ width: 1280, height: 720 })
   fetched = []
   scene.drawn = []
   document.body.innerHTML =

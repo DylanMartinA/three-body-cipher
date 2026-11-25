@@ -120,8 +120,8 @@
 }
 
 @media (width >= 800px) {
-  /* centered on the part of the scene the panel and an open guide leave, where the orbit is
-     framed */
+  /* centered on the part of the scene the panel and an open guide leave, where Reset view frames
+     the orbit */
   .scene-hint {
     left: calc((100% - var(--panel-width) - 2 * var(--space-4)) / 2);
   }

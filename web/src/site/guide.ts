@@ -8,8 +8,8 @@ const STEPS = [
   'In Message, encrypt some text, then decrypt it with the demo key and with the wrong key.',
 ]
 
-// what the static page is and what to try, in a card that is open on every load and that How to
-// use brings back once closed. Both go before the panel, which a phone shows them above
+// what the static page is and what to try, in a card that How to use brings back once closed. Both
+// go before the panel, which a phone shows them above
 export function createGuide(panel: HTMLElement): HTMLElement {
   const name = document.createElement('span')
   name.id = 'guide-name'
@@ -42,7 +42,10 @@ export function createGuide(panel: HTMLElement): HTMLElement {
 
   const reopen = button('How to use')
   reopen.className = 'guide-open'
-  reopen.hidden = true
+  // open on every load except between the phone layout and 1200px, where the card and the panel
+  // would leave the orbit little room
+  card.hidden = matchMedia('(800px <= width < 1200px)').matches
+  reopen.hidden = !card.hidden
   close.addEventListener('click', () => {
     card.hidden = true
     reopen.hidden = false

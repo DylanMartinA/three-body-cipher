@@ -25,7 +25,8 @@ export type Keyed = {
   request: KeyedDeriveRequest | null
 }
 
-export type Stage = { view: OrbitView; playback: Playback; bar: Bar }
+// fit sizes the view to the canvas and to whatever covers the scene now
+export type Stage = { view: OrbitView; playback: Playback; bar: Bar; fit: () => void }
 
 export function createStage(
   canvas: HTMLCanvasElement,
@@ -54,9 +55,14 @@ export function createStage(
   // about the size of an orbit, until one arrives
   const view = createView(canvas, { center: new Vector3(), radius: 2 }, insets())
   window.addEventListener('resize', fit)
-  // opening or closing the card changes its size, and the part of the scene it leaves
-  if (card) new ResizeObserver(fit).observe(card)
-  return { view, playback, bar }
+  return { view, playback, bar, fit }
+}
+
+// frames the camera on every orbit drawn, for whatever covers the scene now; opening or closing the
+// card in between leaves the camera where it is
+export function frameStage(stage: Stage): void {
+  stage.fit()
+  resetCamera(stage.view)
 }
 
 // onFrame shows whatever else follows the playback time
@@ -117,7 +123,7 @@ export function drawOrbits(
   const end = Math.max(...drawn.map(({ steps }) => steps.times[steps.times.length - 1]))
   if (fresh) {
     startPlayback(playback, start, end)
-    resetCamera(view)
+    frameStage(stage)
   } else {
     setRange(playback, start, end)
   }

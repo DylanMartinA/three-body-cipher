@@ -1,9 +1,8 @@
 import '../style.css'
 import './site.css'
 import type { Validation } from '../api/types'
-import { type Keyed, type Stage, createStage, drawOrbits, runFrames } from '../drawing'
+import { type Keyed, type Stage, createStage, drawOrbits, frameStage, runFrames } from '../drawing'
 import { stepIndex } from '../scene/bodies'
-import { resetCamera } from '../scene/view'
 import { type Bar, DEFAULT_SPREAD, createBar, showSeparation, showSpread } from '../ui/bar'
 import { showValue } from '../ui/copyable'
 import { createEditor, showSystem } from '../ui/editor'
@@ -355,7 +354,7 @@ async function start(): Promise<void> {
     return
   }
   const playback = createPlayback()
-  bar = createBar(barElement, playback, () => resetCamera(stage.view), spreadChanged, index.spreads)
+  bar = createBar(barElement, playback, () => frameStage(stage), spreadChanged, index.spreads)
   stage = createStage(canvas, panel, barElement, playback, bar, guide)
   scrollPastScene(canvas.parentElement!, canvas, stage.view.controls)
   followSections(document.querySelector('.toc')!)
