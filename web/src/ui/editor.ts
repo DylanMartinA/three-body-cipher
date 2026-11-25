@@ -18,7 +18,12 @@ export type Editor = {
 // settled is false while a drag or typing is still going on
 export type OnEdit = (system: BodyValues[], settled: boolean) => void
 
-export function createEditor(container: HTMLElement, bodies: number, onEdit: OnEdit): Editor {
+// without onEdit the values only show, since the static site has no simulation to send edits to
+export function createEditor(
+  container: HTMLElement,
+  bodies: number,
+  onEdit: OnEdit | null,
+): Editor {
   const grid = document.createElement('div')
   grid.className = 'editor'
   grid.append(document.createElement('span'))
@@ -36,7 +41,8 @@ export function createEditor(container: HTMLElement, bodies: number, onEdit: OnE
     label.textContent = field
     grid.append(label)
     for (let body = 0; body < bodies; body += 1) {
-      const input = numberField(editor, body, field, onEdit)
+      const input =
+        onEdit === null ? valueField(body, field) : numberField(editor, body, field, onEdit)
       editor.fields[body].push(input)
       grid.append(input)
     }
@@ -64,14 +70,21 @@ function parseField(text: string, field: Field): number | null {
   return value
 }
 
-function numberField(editor: Editor, body: number, field: Field, onEdit: OnEdit): HTMLInputElement {
+function valueField(body: number, field: Field): HTMLInputElement {
   const input = document.createElement('input')
   input.type = 'text'
+  input.readOnly = true
+  input.className = `body-${body + 1}`
+  input.setAttribute('aria-label', `Body ${body + 1} ${field}`)
+  return input
+}
+
+function numberField(editor: Editor, body: number, field: Field, onEdit: OnEdit): HTMLInputElement {
+  const input = valueField(body, field)
+  input.readOnly = false
   input.inputMode = 'decimal'
   input.autocomplete = 'off'
   input.spellcheck = false
-  input.className = `body-${body + 1}`
-  input.setAttribute('aria-label', `Body ${body + 1} ${field}`)
 
   const value = () => editor.system[body][field]
   function set(next: number, settled: boolean): void {

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import type { BodyValues, KeyedDerivation, KeyedDeriveRequest, SampledPositions } from './api/types'
+import type { BodyValues, KeyedDeriveRequest, KeyedOrbit, SampledPositions } from './api/types'
 import type { Insets } from './scene/framing'
 import {
   type Drawn,
@@ -21,7 +21,7 @@ import { type Playback, advance, setRange, startPlayback } from './ui/playback'
 export type Checked = { system: BodyValues[]; steps: SampledPositions }
 export type Keyed = {
   system: BodyValues[]
-  derivation: KeyedDerivation
+  derivation: KeyedOrbit
   request: KeyedDeriveRequest | null
 }
 
@@ -34,16 +34,20 @@ export function createStage(
   playback: Playback,
   bar: Bar,
 ): Stage {
+  // measured on the canvas, since the page can scroll; a panel that sits under the scene, as on a
+  // phone, covers none of it
   function insets(): Insets {
+    const scene = canvas.getBoundingClientRect()
+    const side = panel.getBoundingClientRect()
     return {
-      right: window.innerWidth - panel.getBoundingClientRect().left,
-      bottom: window.innerHeight - barElement.getBoundingClientRect().top,
+      right: side.top < scene.bottom ? scene.right - side.left : 0,
+      bottom: scene.bottom - barElement.getBoundingClientRect().top,
     }
   }
   // about the size of an orbit, until one arrives
   const view = createView(canvas, { center: new Vector3(), radius: 2 }, insets())
   window.addEventListener('resize', () =>
-    resizeView(view, window.innerWidth, window.innerHeight, insets()),
+    resizeView(view, canvas.clientWidth, canvas.clientHeight, insets()),
   )
   return { view, playback, bar }
 }

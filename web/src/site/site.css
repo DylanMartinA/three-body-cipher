@@ -1,0 +1,254 @@
+/* the static site only: a header over the app, the scene as a block the page scrolls past, and the
+   writeup under it */
+@import '@fontsource-variable/source-serif-4';
+
+/* the article's own type scale, apart from the app's three sizes */
+:root {
+  --font-serif: 'Source Serif 4 Variable', Georgia, serif;
+  --article-small: 15px;
+  --article-text: 18px;
+  --article-lead: 20px;
+  --article-heading: 24px;
+  --article-line: 1.65;
+  /* about 65 characters a line: ch is the width of a 0, wider than the average letter */
+  --article-column: 61ch;
+}
+
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  height: var(--space-12);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.site-header h1 {
+  margin: 0;
+  font-size: var(--text-large);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.site-header nav {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.site-header nav a {
+  color: var(--color-muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-header nav a:hover {
+  color: var(--color-text);
+}
+
+.panel .guide-intro {
+  color: var(--color-text);
+}
+
+.guide-steps {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+.guide-steps li + li {
+  margin-top: var(--space-1);
+}
+
+.panel .guide-view {
+  margin-top: var(--space-2);
+  font-size: var(--text-small);
+}
+
+/* the Message section is the panel's tallest, so it gives up some height to fit the scene */
+.keystream {
+  height: 96px;
+}
+
+/* the first time a wheel scrolls past the scene or a finger touches it */
+.scene-hint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms;
+}
+
+.scene-hint.shown {
+  opacity: 1;
+}
+
+@media (width >= 800px) {
+  /* centered on the part of the scene the panel leaves, where the orbit is framed */
+  .scene-hint {
+    left: calc((100% - var(--panel-width) - 2 * var(--space-4)) / 2);
+  }
+
+  .app {
+    height: 80svh;
+    /* the open Message section and the panel's insets, at 1280x720 */
+    min-height: 632px;
+    border-bottom: 1px solid var(--color-line);
+  }
+}
+
+@media (width < 800px) {
+  .site-header nav {
+    display: none;
+  }
+
+  /* the app is a grid there, and this sets the hint in the scene's cell */
+  .scene-hint {
+    grid-area: 1 / 1;
+  }
+}
+
+/* the writeup, one column under the app, with its contents beside it where there is room */
+.reading {
+  padding: var(--space-12) var(--space-4) calc(2 * var(--space-12));
+  /* so the column's ch is the article's */
+  font-family: var(--font-serif);
+  font-size: var(--article-text);
+}
+
+.toc {
+  display: none;
+}
+
+.writeup {
+  max-width: var(--article-column);
+  margin: 0 auto;
+  line-height: var(--article-line);
+}
+
+@media (width >= 1200px) {
+  .reading {
+    display: grid;
+    grid-template-columns: 1fr minmax(0, var(--article-column)) 1fr;
+    column-gap: var(--space-12);
+  }
+
+  .toc {
+    position: sticky;
+    top: var(--space-6);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    align-self: start;
+    justify-self: end;
+    max-width: 220px;
+    font-family: var(--font-sans);
+    font-size: var(--text-medium);
+    line-height: var(--line-small);
+  }
+
+  .writeup {
+    max-width: none;
+    margin: 0;
+  }
+}
+
+.toc a {
+  color: var(--color-muted);
+  text-decoration: none;
+}
+
+.toc a:hover,
+.toc a[aria-current] {
+  color: var(--color-text);
+}
+
+.writeup > p:first-of-type {
+  font-size: var(--article-lead);
+}
+
+.writeup h2 {
+  margin: var(--space-12) 0 var(--space-4);
+  scroll-margin-top: var(--space-6);
+  font-family: var(--font-sans);
+  font-size: var(--article-heading);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.writeup p,
+.writeup ul,
+.writeup ol {
+  margin: 0 0 var(--space-6);
+}
+
+.writeup ul,
+.writeup ol {
+  padding-left: var(--space-6);
+}
+
+.writeup li + li {
+  margin-top: var(--space-3);
+}
+
+.writeup li > ul {
+  margin: var(--space-3) 0 0;
+}
+
+.writeup strong {
+  font-weight: 600;
+}
+
+/* powers of ten, kept from opening up their lines */
+.writeup sup {
+  font-size: 0.7em;
+  line-height: 0;
+}
+
+.writeup code {
+  font-family: var(--font-mono);
+}
+
+.writeup a {
+  color: var(--color-text);
+  text-decoration-color: var(--color-muted);
+  text-underline-offset: 2px;
+}
+
+.writeup h2 a {
+  text-decoration: none;
+}
+
+.writeup h2 a:hover {
+  text-decoration: underline;
+}
+
+/* figures from scripts/site_figures.py, drawn at the column's width */
+.writeup figure {
+  margin: var(--space-6) 0;
+}
+
+.writeup img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.writeup figcaption {
+  margin-top: var(--space-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-medium);
+  line-height: var(--line-small);
+  color: var(--color-muted);
+}
+
+/* the references are the last section, so everything after their heading */
+.writeup #references ~ * {
+  font-size: var(--article-small);
+}

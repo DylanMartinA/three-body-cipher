@@ -222,11 +222,11 @@ def keyed_orbit(secret: bytes, nonce: bytes, system: list[Body], spread: float) 
     )
 
 
-def rounded(values: NDArray[np.float64]) -> NDArray[np.float64]:
+def rounded(values: NDArray[np.float64], digits: int = DRAWN_DIGITS) -> NDArray[np.float64]:
     # as the double closest to the rounded decimal, so json writes the short form
     nonzero = values != 0.0
     magnitudes = np.floor(np.log10(np.abs(values), where=nonzero, out=np.zeros_like(values)))
-    scales = 10.0 ** (DRAWN_DIGITS - 1 - magnitudes)
+    scales = 10.0 ** (digits - 1 - magnitudes)
     return np.rint(values * scales) / scales
 
 

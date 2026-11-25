@@ -12,11 +12,15 @@
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --text-small: 11px;
   --text-medium: 13px;
+  --text-large: 15px;
   --line-small: 16px;
+  --line-large: 24px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-6: 24px;
+  --space-12: 48px;
   --radius: 6px;
   --panel-width: 340px;
 
@@ -27,11 +31,14 @@
   box-sizing: border-box;
 }
 
+/* hidden wins over the display a class sets */
+[hidden] {
+  display: none !important;
+}
+
 html,
 body {
   margin: 0;
-  height: 100%;
-  overflow: hidden;
 }
 
 body {
@@ -79,8 +86,14 @@ select:disabled {
   outline-offset: 2px;
 }
 
+/* the first screen; anything after it scrolls into view below */
+.app {
+  position: relative;
+  height: 100svh;
+}
+
 #scene {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -88,7 +101,7 @@ select:disabled {
 }
 
 .bar {
-  position: fixed;
+  position: absolute;
   left: var(--space-4);
   right: calc(var(--panel-width) + 2 * var(--space-4));
   bottom: var(--space-4);
@@ -138,7 +151,7 @@ select:disabled {
 }
 
 .panel {
-  position: fixed;
+  position: absolute;
   top: var(--space-4);
   right: var(--space-4);
   width: var(--panel-width);
@@ -250,6 +263,13 @@ select:disabled {
   border-color: var(--color-muted);
 }
 
+/* the static site only shows the values, since editing needs the simulation */
+.editor input[readonly],
+.editor input[readonly]:hover {
+  border-color: transparent;
+  cursor: default;
+}
+
 .editor input[aria-invalid='true'] {
   border-style: dashed;
   border-color: var(--color-text);
@@ -277,7 +297,8 @@ select:disabled {
 
 .key-label {
   flex: none;
-  width: 64px;
+  width: 72px;
+  white-space: nowrap;
   font-size: var(--text-small);
   color: var(--color-muted);
 }
@@ -312,6 +333,7 @@ select:disabled {
 
 .key-modes {
   display: flex;
+  flex: 1;
 }
 
 .key-mode {
@@ -476,4 +498,53 @@ select:disabled {
 
 .panel .status.failed {
   color: var(--color-text);
+}
+
+.panel a {
+  color: var(--color-muted);
+  text-underline-offset: 2px;
+}
+
+.panel a:hover {
+  color: var(--color-text);
+}
+
+/* phones: the scene takes the top 60% of the screen with the bar over its foot, and the panel moves
+   under it, so the page scrolls past both */
+@media (width < 800px) {
+  .app {
+    display: grid;
+    grid-template-rows: 60svh auto;
+    height: auto;
+  }
+
+  #scene,
+  .bar {
+    grid-area: 1 / 1;
+  }
+
+  #scene {
+    position: static;
+  }
+
+  /* the playback controls on one row and the rest on a second */
+  .bar {
+    position: static;
+    align-self: end;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    margin: var(--space-4);
+  }
+
+  .bar .slider {
+    width: 100%;
+  }
+
+  .panel {
+    position: static;
+    width: auto;
+    max-height: none;
+    overflow: visible;
+    margin: 0 var(--space-4) var(--space-4);
+  }
 }

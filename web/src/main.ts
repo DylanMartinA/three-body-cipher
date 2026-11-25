@@ -25,9 +25,9 @@ import {
 import type { Keypair } from './keypair'
 import { stepIndex } from './scene/bodies'
 import { resetCamera } from './scene/view'
-import { DEFAULT_SPREAD, createBar, showSeparation, showSpread } from './ui/bar'
+import { DEFAULT_SPREAD, SPREADS, createBar, showSeparation, showSpread } from './ui/bar'
 import { createEditor, showSystem } from './ui/editor'
-import { type KeyMode, createKeyModes, keysSummary, showMode } from './ui/keyModes'
+import { KEY_KINDS, type KeyMode, createKeyModes, keysSummary, showMode } from './ui/keyModes'
 import { type Key, createKeys, freshNonce, showNonce } from './ui/keys'
 import { createKeystream, fillTo, markMessage, showKeystream } from './ui/keystream'
 import { createMessage, messageBytes, showActions } from './ui/message'
@@ -46,10 +46,14 @@ const panel = document.getElementById('panel') as HTMLElement
 const barElement = document.getElementById('bar') as HTMLElement
 
 const playback = createPlayback()
-const bar = createBar(barElement, playback, () => resetCamera(stage.view), spreadChanged)
+const bar = createBar(barElement, playback, () => resetCamera(stage.view), spreadChanged, SPREADS)
 const stage = createStage(canvas, panel, barElement, playback, bar)
 
-const sections = createSections(panel)
+const sections = createSections(
+  panel,
+  { system: 'System', keys: 'Keys', message: 'Message' },
+  'system',
+)
 const status = createStatus(panel)
 const report = (text: string, failed: boolean) => showStatus(status, text, failed)
 const editor = createEditor(sections.system.body, 3, systemEdited)
@@ -63,7 +67,7 @@ let mode: KeyMode = 'secret'
 let key: Key | null = null
 let keypair: Keypair | null = null
 let recipient: string | null = null
-const keyModes = createKeyModes(sections.keys.body, modeChanged)
+const keyModes = createKeyModes(sections.keys.body, KEY_KINDS, modeChanged)
 const keys = createKeys(
   keyModes.blocks.secret,
   (next) => {

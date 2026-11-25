@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Keypair } from '../../keypair'
-import { type KeyMode, type KeyModes, createKeyModes, keysSummary, showMode } from '../keyModes'
+import {
+  KEY_KINDS,
+  type KeyMode,
+  type KeyModes,
+  createKeyModes,
+  keysSummary,
+  showMode,
+} from '../keyModes'
 
 const KEY = { secret: 'ab12'.repeat(16), nonce: 'cd34'.repeat(8) }
 const MINE: Keypair = { privateKey: 'ef56'.repeat(16), publicKey: '0a1b'.repeat(16) }
@@ -12,7 +19,7 @@ let onMode: ReturnType<typeof vi.fn<(mode: KeyMode) => void>>
 beforeEach(() => {
   document.body.innerHTML = ''
   onMode = vi.fn<(mode: KeyMode) => void>()
-  modes = createKeyModes(document.body, onMode)
+  modes = createKeyModes(document.body, KEY_KINDS, onMode)
 })
 
 function shown(): boolean[] {

@@ -133,3 +133,16 @@ describe('typing', () => {
     expect(mass.hasAttribute('aria-invalid')).toBe(false)
   })
 })
+
+describe('without onEdit', () => {
+  it('only shows the values, which a drag or typing leaves alone', () => {
+    document.body.innerHTML = ''
+    const shown = createEditor(document.body, 3, null)
+    showSystem(shown, FIGURE_EIGHT)
+    const x = shown.fields[0][X]
+    expect(x.readOnly).toBe(true)
+    expect(x.value).toBe('0.9700')
+    drag(x, 50)
+    expect(x.value).toBe('0.9700')
+  })
+})

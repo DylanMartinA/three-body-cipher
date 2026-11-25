@@ -1,4 +1,4 @@
-import type { KeyedDerivation } from '../api/types'
+import type { KeyedOrbit } from '../api/types'
 import { stepIndex } from '../scene/bodies'
 
 // a short message's rows are thinner than a pixel at this height, so they get at least this many
@@ -60,7 +60,7 @@ export function createKeystream(container: HTMLElement): Keystream {
 }
 
 // null while there is no keyed orbit
-export function showKeystream(view: Keystream, derivation: KeyedDerivation | null): void {
+export function showKeystream(view: Keystream, derivation: KeyedOrbit | null): void {
   const hex = derivation?.keystream ?? ''
   // most significant bit first, as the notebooks draw it
   view.bits = new Uint8Array(4 * hex.length)

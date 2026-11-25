@@ -51,7 +51,8 @@ export type KeyedDeriveRequest = {
   nonce: string
 }
 
-export type KeyedDerivation = {
+// a keyed run next to its public one, from the runs the keystream came from
+export type KeyedOrbit = {
   // both runs on the keystream's schedule, the public one recentered as keyed derivation runs it
   sample_times: number[]
   public_steps: SampledPositions
@@ -62,6 +63,9 @@ export type KeyedDerivation = {
   extractor: Extractor
   // sample i made keystream bytes i * bytes_per_sample up to the next sample's
   bytes_per_sample: number
+}
+
+export type KeyedDerivation = KeyedOrbit & {
   rejections: Rejection[]
   derive_seconds: number
 }

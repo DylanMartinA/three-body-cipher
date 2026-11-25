@@ -8,10 +8,17 @@ export type KeyModes = {
   blocks: Record<KeyMode, HTMLElement>
 }
 
-const LABELS: Record<KeyMode, string> = { secret: 'Shared secret key', public: 'Public keys' }
+export const KEY_KINDS: Record<KeyMode, string> = {
+  secret: 'Shared secret key',
+  public: 'Public keys',
+}
 
 // a secret key both sides hold, or a keypair each; only the chosen kind's keys show
-export function createKeyModes(container: HTMLElement, onMode: (mode: KeyMode) => void): KeyModes {
+export function createKeyModes(
+  container: HTMLElement,
+  labels: Record<KeyMode, string>,
+  onMode: (mode: KeyMode) => void,
+): KeyModes {
   const group = document.createElement('div')
   group.className = 'key-modes'
   group.setAttribute('role', 'radiogroup')
@@ -31,7 +38,7 @@ export function createKeyModes(container: HTMLElement, onMode: (mode: KeyMode) =
     })
     const label = document.createElement('label')
     label.className = 'key-mode'
-    label.append(input, LABELS[mode])
+    label.append(input, labels[mode])
     group.append(label)
     modes.choices[mode] = input
     modes.blocks[mode] = document.createElement('div')

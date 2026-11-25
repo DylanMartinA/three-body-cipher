@@ -1,9 +1,11 @@
 import contextlib
 import functools
 import hashlib
+import json
 import math
 import struct
 from dataclasses import astuple, replace
+from pathlib import Path
 
 import pytest
 
@@ -30,6 +32,7 @@ MESSAGE = ('Meet at the old bridge at noon. ' * 9).encode('utf-8')
 TEXTS = ['', 'x', 'Meet at the old bridge at noon.', 'déjà vu, a naïve café owner']
 # where the spread and the public values start, each 8 bytes
 VALUES_START = len(FORMAT_TAG) + NONCE_SIZE
+WEB = Path(__file__).resolve().parent.parent / 'web'
 
 
 def params(extractor: Extractor = 'hashed') -> PublicParams:
@@ -117,6 +120,15 @@ def test_after_the_header_is_the_plaintext_xored_with_the_keyed_keystream() -> N
     bodies, _ = derive_keyed(SECRET, NONCE, list(demo_system()), SPREAD, params())
     stream = keystream(bodies, params().keystream, len(MESSAGE))
     assert seal(MESSAGE)[HEADER_SIZE:] == xor(MESSAGE, stream)
+
+
+def test_opens_a_ciphertext_the_static_site_sealed_in_the_browser() -> None:
+    # web/src/site/__tests__/cipher.test.ts seals it from a prepared keystream, with no simulation
+    sealed = json.loads((WEB / 'src/site/__tests__/browser-ciphertext.json').read_text())
+    index = json.loads((WEB / 'public/static-data/index.json').read_text())
+    ciphertext = bytes.fromhex(sealed['ciphertext'])
+    opened = keyed_decrypt(bytes.fromhex(index['demo_key']), ciphertext, DEFAULT_PARAMS)
+    assert opened == sealed['message'].encode()
 
 
 def test_same_nonce_gives_the_same_ciphertext() -> None:

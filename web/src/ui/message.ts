@@ -13,6 +13,9 @@ export type Message = {
   decrypted: Copyable
 }
 
+// what a decrypt gives back, from the api or opened in the page
+export type Opened = Pick<KeyedOpened, 'plaintext' | 'hex'>
+
 export type ActionState = {
   mode: KeyMode
   keySet: boolean
@@ -108,7 +111,7 @@ export function showCiphertext(message: Message, ciphertext: string): void {
 }
 
 // null clears what an earlier decrypt showed
-export function showDecrypted(message: Message, opened: KeyedOpened | null): void {
+export function showDecrypted(message: Message, opened: Opened | null): void {
   const { decrypted } = message
   const hex = opened !== null && opened.hex
   decrypted.label.textContent = hex ? 'Decrypted bytes, not text' : 'Decrypted'
@@ -123,6 +126,6 @@ export function showDecrypted(message: Message, opened: KeyedOpened | null): voi
 }
 
 // a plaintext that isn't text comes as hex
-export function plaintextBytes({ plaintext, hex }: KeyedOpened): number {
+export function plaintextBytes({ plaintext, hex }: Opened): number {
   return hex ? plaintext.length / 2 : messageBytes(plaintext)
 }
