@@ -49,7 +49,11 @@ const playback = createPlayback()
 const bar = createBar(barElement, playback, () => resetCamera(stage.view), spreadChanged, SPREADS)
 const stage = createStage(canvas, panel, barElement, playback, bar)
 
-const sections = createSections(panel)
+const sections = createSections(
+  panel,
+  { system: 'System', keys: 'Keys', message: 'Message' },
+  'system',
+)
 const status = createStatus(panel)
 const report = (text: string, failed: boolean) => showStatus(status, text, failed)
 const editor = createEditor(sections.system.body, 3, systemEdited)

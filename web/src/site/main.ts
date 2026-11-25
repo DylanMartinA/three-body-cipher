@@ -43,6 +43,7 @@ import {
   loadPublic,
 } from './data'
 import { scrollPastScene } from './gestures'
+import { fillGuide } from './guide'
 import { followSections } from './toc'
 import { type DecryptKey, type SiteKeys, createSiteKeys, note, showNonce } from './keys'
 
@@ -61,7 +62,11 @@ type Shown = Wanted & { system: PreparedSystem; run: KeyedRun }
 const canvas = document.getElementById('scene') as HTMLCanvasElement
 const panel = document.getElementById('panel') as HTMLElement
 const barElement = document.getElementById('bar') as HTMLElement
-const sections = createSections(panel)
+const sections = createSections(
+  panel,
+  { system: 'System', guide: 'Guide', keys: 'Keys', message: 'Message' },
+  'guide',
+)
 const status = createStatus(panel)
 const report = (text: string, failed: boolean) => showStatus(status, text, failed)
 const editor = createEditor(sections.system.body, 3, null)
@@ -69,6 +74,8 @@ const verdict = document.createElement('p')
 verdict.className = 'verdict'
 sections.system.body.append(verdict)
 showSummary(sections.message, 'Empty')
+fillGuide(sections.guide.body)
+showSummary(sections.guide, 'How to use the view')
 // in place of Encrypt with public keys, since a message to a public key needs a fresh orbit
 const preparedNote = note(
   'Encrypting to a public key makes a new orbit, which needs the simulation, so this ' +
@@ -223,7 +230,6 @@ function showModeParts(): void {
   const prepared = mode === 'public'
   message.text.hidden = prepared
   message.encrypt.parentElement!.hidden = prepared
-  reuseNote.hidden = prepared
   preparedNote.hidden = !prepared
   const ciphertext = prepared ? index.public_key.ciphertext : sealed
   if (ciphertext === null) {
@@ -360,6 +366,8 @@ async function start(): Promise<void> {
     modeChanged,
   )
   keys = createSiteKeys(keyModes.blocks, index, decryptKeyChanged, report)
+  // under the shared key rather than in Message, which is the panel's tallest section
+  keyModes.blocks.secret.append(reuseNote)
   message = createMessage(
     sections.message.body,
     messageEdited,
@@ -370,7 +378,6 @@ async function start(): Promise<void> {
   // a line shorter than the app's, so the Message section fits the scene
   message.text.rows = 2
   message.text.before(preparedNote)
-  message.encrypt.parentElement!.after(reuseNote)
   keystream = createKeystream(sections.message.body)
   picker = createSystemPicker(sections.system.body, index.systems, pick, null)
   runFrames(stage, (time) => {

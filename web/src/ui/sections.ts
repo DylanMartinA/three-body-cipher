@@ -5,25 +5,25 @@ export type Section = {
   body: HTMLElement
 }
 
-export type Sections = { system: Section; keys: Section; message: Section }
-
-// one section is open at a time; the others collapse to a one-line summary
-export function createSections(container: HTMLElement): Sections {
-  const sections = {
-    system: createSection('System'),
-    keys: createSection('Keys'),
-    message: createSection('Message'),
+// one section is open at a time, starting with first; the others collapse to a one-line summary
+export function createSections<Key extends string>(
+  container: HTMLElement,
+  names: Record<Key, string>,
+  first: NoInfer<Key>,
+): Record<Key, Section> {
+  const sections = {} as Record<Key, Section>
+  for (const [key, name] of Object.entries(names) as [Key, string][]) {
+    sections[key] = createSection(name)
   }
-  const all = Object.values(sections)
-  for (const section of all) {
+  for (const section of Object.values<Section>(sections)) {
     section.toggle.addEventListener('click', () => openSection(sections, section))
     container.append(section.element)
   }
-  openSection(sections, sections.system)
+  openSection(sections, sections[first])
   return sections
 }
 
-export function openSection(sections: Sections, open: Section): void {
+export function openSection(sections: Record<string, Section>, open: Section): void {
   for (const section of Object.values(sections)) {
     const isOpen = section === open
     section.toggle.setAttribute('aria-expanded', String(isOpen))

@@ -141,7 +141,27 @@ describe('loading', () => {
 
   it('labels the demo key as published and shows it in full', () => {
     expect(shown('Demo key, published')).toBe(index.demo_key)
-    expect(document.body.textContent).not.toMatch(/secret key/i)
+    // the guide says what a secret key does in general; no key on the page is called one
+    const keys = document.getElementById('section-keys')!.parentElement!
+    expect(keys.textContent).not.toMatch(/secret/i)
+  })
+
+  it('opens on the guide, with the others summed up in a line', () => {
+    const guide = document.getElementById('section-guide')!
+    expect(guide.hidden).toBe(false)
+    expect(guide.textContent).toMatch(/^Three bodies orbit under gravity/)
+    expect(guide.querySelectorAll('li')).toHaveLength(3)
+    expect(document.getElementById('section-system')!.hidden).toBe(true)
+    const toggles = [...document.querySelectorAll('.section-toggle')]
+    expect(toggles.map((toggle) => toggle.querySelector('.section-name')!.textContent)).toEqual([
+      'System',
+      'Guide',
+      'Keys',
+      'Message',
+    ])
+    ;(toggles[0] as HTMLButtonElement).click()
+    expect(guide.hidden).toBe(true)
+    expect(toggles[1].querySelector('.section-summary')!.textContent).toBe('How to use the view')
   })
 })
 
@@ -160,7 +180,8 @@ describe('encrypt and decrypt', () => {
     const first = await encrypt('Meet at nine')
     const second = await encrypt('Meet at ten!')
     expect(second.slice(0, 40)).toBe(first.slice(0, 40))
-    expect(document.querySelector('.message-actions')!.nextElementSibling!.textContent).toMatch(
+    const keys = document.getElementById('section-keys')!
+    expect(keys.querySelector('.key-block')!.lastElementChild!.textContent).toMatch(
       /^The demo key is public, and every message here reuses this orbit's keystream/,
     )
   })

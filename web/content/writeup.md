@@ -11,7 +11,7 @@ This is just an experiment, not a secure cipher. Don't use it to protect anythin
 
 ## Using the view
 
-Drag to rotate, scroll or pinch to zoom, and right-drag to pan. Reset view brings the camera back. Play runs the orbit forward, and the time slider scrubs through it.
+Drag to rotate, hold ⌘ or Ctrl and scroll (or pinch) to zoom, and right-drag to pan. On a phone, use two fingers to rotate and zoom. Reset view brings the camera back. Play runs the orbit forward, and the time slider scrubs through it.
 
 The faint orbit is the public system: three bodies anyone can see. The bright orbit is the keyed system, which is the public one moved by tiny offsets that only the key holder can compute. The keystream comes from the bright one. Spread sets how large those offsets can be.
 
@@ -34,7 +34,7 @@ The simulations use REBOUND, an open-source N-body code, with its IAS15 integrat
 
 The basic experiment is to run a system twice, once as given and once with one body nudged by a tiny amount, and measure how far apart the two runs get.
 
-- **The figure eight** grows from a separation of 10<sup>−8</sup> to about 5&nbsp;×&nbsp;10<sup>−6</sup> by t = 100, with no exponential stretch.
+- **The figure eight** grows from a separation of 10<sup>−8</sup> to a few millionths by t = 100, with no exponential stretch.
 - **The Pythagorean problem** spikes at each close encounter, then climbs exponentially from about t = 30 until the escape, after which it levels off.
 
 ![The separation between each preset and its nudged twin from t = 0 to 100, on a log scale. The figure eight's rises slowly from 1e-8 to a few times 1e-6. The Pythagorean problem's spikes at each close encounter, climbs steadily from about t = 30 to around 1 by t = 60, then levels off between about 1 and 10.](/figures/separation.png 'How far each nudged twin gets from its original run.')
@@ -61,7 +61,7 @@ Turning an orbit into a keystream takes five steps.
    - **Hashed:** SHA-256 over each packed sample, giving 32 bytes per sample.
 5. **Combine.** XOR the bytes with the message. Decryption repeats the same steps and XORs again.
 
-Decryption depends on the simulation being exactly repeatable, and it is: the same inputs on the same setup give bit-identical output, run after run. It's also fragile. Changing the integrator's tolerance, or even the times it stops to take samples, changes the keystream completely.
+Decryption depends on the simulation being exactly repeatable, and it is: the same inputs on the same setup give bit-identical output, run after run. It's also fragile. Changing the integrator's tolerance changes the keystream completely, and changing the times it stops to take samples changes about 90% of it.
 
 The raw extractor is the honest test of whether motion itself produces anything random. The hashed one is what you would actually use. That distinction runs through everything below.
 
@@ -135,7 +135,7 @@ The stack:
 
 ## References
 
-During the development of this project, lots of sources were used to research the related topics, formost of which being:
+During the development of this project, lots of sources were used to research the related topics, foremost of which being:
 
 - H. Rein and S.-F. Liu, "[REBOUND: an open-source multi-purpose N-body code for collisional dynamics](https://doi.org/10.1051/0004-6361/201118085)," Astronomy & Astrophysics 537, A128 (2012).
 - H. Rein and D. S. Spiegel, "[IAS15: a fast, adaptive, high-order integrator for gravitational dynamics, accurate to machine precision over a billion orbits](https://doi.org/10.1093/mnras/stu2164)," MNRAS 446, 1424 (2015).

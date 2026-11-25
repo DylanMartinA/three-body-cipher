@@ -42,6 +42,6 @@ export function scrollPastScene(
   })
 }
 
-function zoomKey(): string {
+export function zoomKey(): string {
   return navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'
 }

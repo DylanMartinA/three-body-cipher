@@ -46,6 +46,24 @@
   color: var(--color-text);
 }
 
+.panel .guide-intro {
+  color: var(--color-text);
+}
+
+.guide-steps {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+.guide-steps li + li {
+  margin-top: var(--space-1);
+}
+
+.panel .guide-view {
+  margin-top: var(--space-2);
+  font-size: var(--text-small);
+}
+
 /* the Message section is the panel's tallest, so it gives up some height to fit the scene */
 .keystream {
   height: 96px;
