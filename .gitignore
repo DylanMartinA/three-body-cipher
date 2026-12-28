@@ -13,3 +13,11 @@ rebound*.html
 web/node_modules/
 web/dist/
 web/dist-static/
+
+# Local settings
+.env
+.env.*
+!.env.example
+web/.dev.vars
+web/.dev.vars.*
+web/.wrangler/

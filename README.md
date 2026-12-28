@@ -1,19 +1,27 @@
-# Three-Body Chaos Encryption
+# Three-Body Cipher
 
-A computational physics and cryptography experiment. It simulates the gravitational three-body
-problem with [REBOUND](https://rebound.readthedocs.io/), turns the chaotic trajectories into a
-deterministic byte stream, uses that stream as the keystream for an experimental XOR cipher, and
-evaluates its statistics, reproducibility and weaknesses. It is a study of the idea, not a cipher
-to rely on, and the evaluation found no measurable benefit from the dynamics.
+[Open the interactive demo](https://threebodyencryption.dev/) · [Run locally](#install) · [Read the evaluation](EVALUATION.md)
 
-There are three ways to key it. A secret seed can derive the whole system. A shared secret key can
-offset a public system, one anyone can see, into a secret orbit close to it. Or each side can hold
-an X25519 keypair, which agrees that secret key for every message, since the orbits themselves
-can't provide public-key encryption. A local web app draws the public and keyed orbits in 3D and
-encrypts and decrypts with either of the last two. The `threebody` command line tool encrypts
-files with a seed and runs the app's API.
+Does adding a chaotic three-body simulation improve a cipher? In this experiment, I found
+no measurable benefit from adding the orbital dynamics. The interactive demo lets you
+compare trajectories, and the evaluation documents how I tested the idea.
 
-![The Pythagorean three-body problem: masses 3, 4 and 5 released from rest, until one body escapes](images/pythagorean.png)
+> **Use sample data only.** The static demo uses published keys and precomputed orbits.
+> Keep private messages and real keys out of the demo. The local app is experimental too.
+
+![Three initially stationary bodies follow different paths until one escapes](images/pythagorean.png)
+
+> **Project history**
+> An earlier version of this project was on a computer I lost access to in college. I
+> reconstructed part of the project history, so some early commit dates are approximate.
+
+## Explore the project
+
+- **In the browser**, the [static demo](https://threebodyencryption.dev/) plays back four
+  prepared systems and includes a guided write-up. No installation is needed.
+- **On your computer**, the [web app](#web-app) runs new simulations through a local Python API
+  using [REBOUND](https://rebound.readthedocs.io/).
+- **In the source**, start with the [notebooks](#notebooks) or the [tests](#tests).
 
 ## How it works
 
@@ -66,15 +74,15 @@ keyed orbit. The orbits play no part in agreeing the key; the evaluation found t
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/).
+The Python package requires Python 3.14 or newer. From the repository root, use
+[uv](https://docs.astral.sh/uv/) to install the locked dependencies.
 
-    uv sync
+    uv sync --locked
 
 This also installs the dev dependencies, which include JupyterLab and ipywidgets for the
-notebooks. The web app also needs Node.js 20.19 or later, or 22.12 or later on Node 22. Install its
-packages once:
+notebooks. For the web app, use Node.js 24 and install the frontend packages once.
 
-    npm --prefix web install
+    npm --prefix web ci
 
 ## Web app
 
